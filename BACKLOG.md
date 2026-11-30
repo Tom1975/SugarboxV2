@@ -126,6 +126,8 @@ Today no expansion is connected: the code that plugged PlayCity and the Multifac
   no visible effect. *(to check)*
 - [ ] In debug mode, the wait for a command grows at each pause (100 → 350 ms). *(to check)*
 - [ ] Sound: broken reset / looping sound fix to confirm on a real setup.
+- [ ] Implement a libretro interface so that CPCCore can be added as a libretro core (RetroArch and other
+  frontends): video, audio, input, media loading, saved states.
 
 ## 4. Debugger and UI
 
