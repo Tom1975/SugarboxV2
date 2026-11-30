@@ -1,0 +1,153 @@
+# Peripherals: design
+
+Status: **draft, to validate**. Backlog: `BACKLOG.md`, section 2.
+
+## 1. Today
+
+- `IExpansion` (Tick, In, Out, Set, CanWrite, M1, Reset, GetROM) and `CSig::exp_list_[8]` exist, but nothing is
+  plugged: `nb_expansion_` stays at 0, the code that plugged PlayCity and the Multiface II is commented out
+  (`Motherboard::UpdateExternalDevices`, `Machine.cpp`).
+- PlayCity is wired by hand: CURSOR from the CRTC (`CursorLine`), INT/NMI through `netlist_int_` / `netlist_nmi_`, its
+  own chunk in `MachineState`.
+- The Multiface II reaches memory through a single `Memory::expansion_` pointer (ROMDIS/RAMDIS remap the 16 KB pages).
+- Printer port: `IPrinterPort` (Out, Busy), BUSY read on PPI port B bit 6.
+- Joysticks: `IKeyboard::JoystickAction` writes the keyboard matrix lines 6 and 9; the SDL frontend feeds it from
+  gamepads (`GamepadInput`).
+
+## 2. Principle
+
+Model the **connectors** of the CPC and the signals on their pins, as the rest of CPCCore models the chips. A device
+sees what a real card sees on the connector and acts only through its pins. No device-specific code outside the
+device.
+
+Three connectors: **expansion** (50 pins), **printer** (Centronics subset), **joystick** (9 pins). Disk drive B and
+tape stay where they are.
+
+## 3. Expansion connector
+
+### Signals
+
+| Direction | Signals |
+|---|---|
+| CPC → cards | A0-A15, D0-D7 (writes), /MREQ, /IORQ, /RD, /WR, /M1, /RFSH, /RESET, 4 MHz clock, CURSOR, /ROMEN, /RAMRD |
+| cards → CPC | D0-D7 (reads, interrupt vector), ROMDIS, RAMDIS, /INT, /NMI, /WAIT (READY), LPEN, SOUND, /EXP |
+
+/BUSRQ, /BUSAK, /HALT, /BRST: not modelled until a device needs them.
+
+### Chain
+
+Cards are daisy-chained (each card passes the bus through): the order is part of the configuration and is kept.
+Several cards driving D0-D7 on the same read: same rule as the internal chips in `Sig.cpp` (to be written as one
+function used by both). /INT, /NMI, ROMDIS, RAMDIS, /WAIT, /EXP are open-collector: OR of the cards (active level
+wins).
+
+### Device interface (replaces `IExpansion`)
+
+```cpp
+class IExpansionDevice
+{
+public:
+   virtual const DeviceInfo& Info() const = 0;    // id, name, category, connector, machines, settings schema
+   virtual void PowerOn() = 0;                    // power-on state (also used for hot plug)
+   virtual void Reset() {}                        // /RESET pin
+   virtual unsigned int Tick() { return kNever; } // own clock, scheduled like the other components
+
+   // Bus cycles. Called only for the address ranges the device declared (decode table, see 3.4).
+   virtual void IoWrite(unsigned short address, unsigned char data) {}
+   virtual bool IoRead(unsigned short address, unsigned char& data) { return false; }   // true = drives the bus
+   virtual void M1(unsigned short address) {}
+   virtual bool InterruptAcknowledge(unsigned char& vector) { return false; }          // IM 2 daisy chain
+
+   // Memory (ROMDIS / RAMDIS): pages the device maps while it asserts them, 16 KB granularity.
+   virtual MemoryOverride Memory() const { return {}; }
+
+   // State and debug
+   virtual void Save(StateWriter&) const = 0;
+   virtual bool Load(StateReader&) = 0;
+   virtual void Describe(DebugState&) const {}    // generic debug panel / DebugServer getDevice
+};
+```
+
+The device asserts its output pins through the `ExpansionPort` it is plugged into (`port.SetInt(this, true)`,
+`port.SetRomDis(this, true)`...), never by touching `CSig` or `Memory` directly.
+
+### Decode table
+
+Built when the chain changes (plug, unplug, load). For I/O: 256 entries on A15-A8, each giving the devices to call
+(most entries are empty). A machine without any card keeps today's path: one test on an empty table. Memory override:
+the existing page tables (`ram_read_` / `ram_write_`); `ExpansionPort` recomputes them when ROMDIS/RAMDIS change,
+replacing the single `Memory::expansion_` pointer.
+
+Granularity: 16 KB pages. Enough for PlayCity, Multiface II (0000-1FFF ROM, 2000-3FFF RAM: one page with a write
+mask), ROM boards, X-Mem. A device that decodes a smaller window will need a finer mechanism: decided when it comes.
+
+### Hot plug
+
+Allowed. Plugging: `PowerOn()` on the device, decode table rebuilt, the device added to the scheduler. Unplugging:
+its pins released (INT, NMI, ROMDIS... back to inactive), table rebuilt. Done between two emulation slices, under the
+command lock.
+
+## 4. Printer connector
+
+Signals: D0-D7 (D7 only on the Plus / modified CPC: Digiblaster uses it), /STROBE, BUSY (PPI port B bit 6).
+`IPrinterPort` becomes a connector with one device. Devices: printer (DMP 2000 first), Digiblaster.
+
+Printer output, user's choice:
+- **text**: decoded content (characters, line feeds, form feeds), control codes dropped;
+- **PDF**: rendering of the printed page (dot matrix, ESC/P graphic modes of the DMP).
+
+## 5. Joystick connector
+
+Pins: up, down, left, right, fire 1, fire 2, COM1 (selected with keyboard line 9), COM2 (line 6, second joystick
+through the splitter). A device answers "which column bits do you pull low when line N is scanned". Default device:
+standard joystick. Others: two-button joystick, AMX mouse, light guns (with LPEN on the expansion connector when
+needed).
+
+Host input mapping stays outside the core: a real gamepad (SDL `GamepadInput`), PC keys or the mouse feed whatever
+device is plugged. The `IKeyboard::JoystickAction` path becomes the input of the standard joystick device.
+
+## 6. Host interfaces
+
+For what leaves the machine, injected by the frontend:
+- sound: one more `SoundMixer` channel per sound device (SOUND pin, Digiblaster, PlayCity);
+- pointer: position in CPC screen coordinates + buttons; light pen and light guns compare it with the beam position
+  (monitor) to raise LPEN;
+- storage: SD card / USB key = a host folder or image;
+- serial line;
+- printer output (text / PDF file).
+
+## 7. Configuration and state
+
+- Machine configuration: one list per connector, in chain order, each entry = device id + its settings
+  (`[Expansion] chain=playcity,multiface2`, then one section per device). Read and written by `MachineSettings`.
+- `MachineState`: one chunk per plugged device (`id`, version, payload written by the device). The current PlayCity
+  chunk is read once for compatibility, then written in the new form.
+
+## 8. Debug and UI
+
+- DebugServer: `listDevices`, `getDevice {id}` (generic, from `Describe`), `plugDevice` / `unplugDevice`.
+- SDL first: detachable "Peripherals" window (Dear ImGui docking, multi-viewports): rear of the selected machine with
+  its connectors, catalogue of devices as cards, drag and drop, settings generated from the device's schema,
+  warnings (address conflicts, device not available on this machine), status bar LEDs, Multiface STOP button.
+- Qt: same view afterwards.
+
+## 9. Steps
+
+Each step is a PR with its tests; the full suite is replayed after each one.
+
+1. `ExpansionPort`, `IExpansionDevice`, decode table, scheduler, hot plug. **PlayCity** moved onto it (I/O, sound,
+   CURSOR, INT/NMI, IM 2 vector). Tests: PlayCity answers on F880-F988, sound on both channels, IM 2 vector, state
+   save/restore, hot plug, no card = same images and same speed as before.
+2. **Multiface II**: ROMDIS/RAMDIS through the port, NMI, STOP button, I/O snooping. Tests with the MF2 ROM.
+3. Printer connector: **DMP 2000** (text output, then PDF), **Digiblaster**.
+4. Joystick connector: standard joystick device, SDL gamepad mapping moved onto it.
+5. Configuration (ini) and generic `MachineState` chunks.
+6. DebugServer requests, SDL Peripherals window, then Qt.
+
+## 10. Open questions
+
+- Several cards driving the data bus on a read: AND (low wins, as measured for the CRTC 1) or last card in the chain?
+  Real cards would conflict; the AND is the electrical result with open-drain-like behaviour, but most cards use
+  push-pull drivers.
+- Plus: the expansion connector of the 6128 Plus has the same signals but a different connector; same model.
+- Light pen / light guns: LPEN timing relative to the beam depends on the monitor model (phosphor, AFC delay).
