@@ -114,6 +114,11 @@ needed).
 Host input mapping stays outside the core: a real gamepad (SDL `GamepadInput`), PC keys or the mouse feed whatever
 device is plugged. The `IKeyboard::JoystickAction` path becomes the input of the standard joystick device.
 
+Done: `JoystickPort` (two commons: COM1 = row 9, COM2 = row 6), `IJoystickDevice` (`Switches()`, `HostInput()`),
+`StandardJoystick` (one on COM1 by default, the second plugged on demand). `KeyboardHandler::ValidateKeyboardMap`
+latches the switches with the keys, once a frame; `JoystickAction(joy, bits)` feeds the device on COM1 / COM2. The
+host button mapping is unchanged (open question P17: which matrix bit is fire 1).
+
 ## 6. Host interfaces
 
 For what leaves the machine, injected by the frontend:
