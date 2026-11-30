@@ -58,8 +58,10 @@ public:
    virtual void M1(unsigned short address) {}
    virtual bool InterruptAcknowledge(unsigned char& vector) { return false; }          // IM 2 daisy chain
 
-   // Memory (ROMDIS / RAMDIS): pages the device maps while it asserts them, 16 KB granularity.
-   virtual MemoryOverride Memory() const { return {}; }
+   // Memory (ROMDIS / RAMDIS), 16 KB pages: what the device drives on a page while it asserts them
+   // (read bank, write bank, offset below which /WR is ignored). Re-read on ExpansionPort::UpdateMemory().
+   virtual bool GetMemoryWindow(int page, MemoryWindow& window) const { return false; }
+   virtual void NmiAcknowledge() {}               // /M1 of the NMI response (Multiface II paging)
 
    // State and debug
    virtual void Save(StateWriter&) const = 0;
