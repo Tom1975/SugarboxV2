@@ -91,12 +91,18 @@ command lock.
 
 ## 4. Printer connector
 
-Signals: D0-D7 (D7 only on the Plus / modified CPC: Digiblaster uses it), /STROBE, BUSY (PPI port B bit 6).
-`IPrinterPort` becomes a connector with one device. Devices: printer (DMP 2000 first), Digiblaster.
+Signals: D0-D6, /STROBE, BUSY (PPI port B bit 6). The CPC side is a 74LS273 latch clocked by an OUT with A12 = 0:
+bits 0-6 on D0-D6, bit 7 on /STROBE through an inverter (bit 7 = 1: /STROBE low); the data pin D7 is grounded (the
+8 bits port of the Plus is not modelled yet). `PrinterPort` holds one `IPrinterDevice` (`Pins(data, strobe)`,
+`Busy()`); nothing plugged: BUSY pulled high. Devices: `IdlePrinter` (default: ready, output discarded, the former
+behaviour), `Dmp2000`, `Digiblaster` (DAC on D0-D6 + /STROBE, mixed as an external source of the `SoundMixer`).
 
 Printer output, user's choice:
 - **text**: decoded content (characters, line feeds, form feeds), control codes dropped;
 - **PDF**: rendering of the printed page (dot matrix, ESC/P graphic modes of the DMP).
+
+Done in the core (`Dmp2000::Text()`, `Dmp2000::Pdf()`: Courier for the characters, dots for the bit images);
+saving the files is the frontend's (step 6). The printing time is not modelled: BUSY stays low.
 
 ## 5. Joystick connector
 
