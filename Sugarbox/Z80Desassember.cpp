@@ -210,7 +210,7 @@ const int Z80Desassember::DasmMnemonicEx(unsigned short Addr, const ReadByteFn& 
          else if (pReplace_L[1] == 'n' && pReplace_L[2] == '2')
          {
             char minibuf[4];
-            std::snprintf(minibuf, 4, "$%2.2X ", readByte(currentAddr + size - 2));
+            std::snprintf(minibuf, 4, "$%2.2X", readByte(currentAddr + size - 2));
             // 2 then 1
             memcpy(pReplace_L, minibuf, 3 * sizeof (char));
          }
