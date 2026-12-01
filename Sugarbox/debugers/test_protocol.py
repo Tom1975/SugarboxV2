@@ -177,3 +177,61 @@ def test_reconnect(emulator):
     new_sock = _socket.create_connection((host, port), timeout=10)
     emulator[0] = new_sock
     emulator[1] = new_sock.makefile("r")
+
+
+# ── Peripherals ──────────────────────────────────────────────────────────────
+
+def test_list_devices_gives_the_default_connectors(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "listDevices"})
+    assert resp.get("status") == "ok"
+    plugged = resp["plugged"]
+    assert plugged["expansion"] == []
+    assert plugged["printer"] == "idle_printer"
+    assert plugged["joystick"] == ["joystick", None]
+    ids = [d["id"] for d in resp["catalog"]["expansion"]]
+    assert "playcity" in ids and "multiface2" in ids
+    assert "dmp2000" in [d["id"] for d in resp["catalog"]["printer"]]
+
+
+def test_plug_and_unplug_expansion_cards(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "multiface2"})
+    assert resp["plugged"]["expansion"] == ["multiface2"]
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "playcity", "position": 0})
+    assert resp["plugged"]["expansion"] == ["playcity", "multiface2"]
+
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "multiface2"})
+    assert dev["plugged"] is True and dev["pagedIn"] is False
+
+    for card in ("playcity", "multiface2"):
+        resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": card})
+    assert resp["plugged"]["expansion"] == []
+    assert "error" in send(sock, reader, {"cmd": "multifaceStop"})
+
+
+def test_printer_output_is_saved(emulator, tmp_path):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "printer", "id": "dmp2000"})
+    assert resp["plugged"]["printer"] == "dmp2000"
+    pdf = tmp_path / "out.pdf"
+    resp = send(sock, reader, {"cmd": "savePrinterOutput", "format": "pdf", "path": str(pdf)})
+    assert resp.get("status") == "ok"
+    assert pdf.read_bytes().startswith(b"%PDF-1.4")
+    assert send(sock, reader, {"cmd": "clearPrinterOutput"}).get("status") == "ok"
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "printer", "id": "idle_printer"})
+    assert resp["plugged"]["printer"] == "idle_printer"
+
+
+@pytest.mark.parametrize("payload", [
+    {"cmd": "plugDevice", "connector": "expansion", "id": "teletype"},
+    {"cmd": "plugDevice", "connector": "expansion", "id": 3},
+    {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 5},
+    {"cmd": "unplugDevice", "connector": "expansion", "id": "playcity"},
+    {"cmd": "getDevice", "id": "teletype"},
+    {"cmd": "savePrinterOutput", "format": "doc", "path": "/tmp/x"},
+], ids=["unknown_card", "id_not_a_string", "common_out_of_range", "unplug_not_plugged", "unknown_device", "bad_format"])
+def test_peripheral_request_is_refused(emulator, payload):
+    sock, reader = emulator
+    assert "error" in send(sock, reader, payload)
+    assert isinstance(get_pc(sock, reader), int)
