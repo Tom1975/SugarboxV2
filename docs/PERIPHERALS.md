@@ -136,6 +136,27 @@ For what leaves the machine, injected by the frontend:
 - `MachineState`: one chunk per plugged device (`id`, version, payload written by the device). The current PlayCity
   chunk is read once for compatibility, then written in the new form.
 
+Done:
+- Machine settings file:
+  ```ini
+  [Peripherals]
+  Expansion=multiface2,playcity   ; chain order, "none" when empty
+  Printer=dmp2000                 ; idle_printer by default, "none" for nothing plugged
+  Joystick1=joystick              ; default
+  Joystick2=none                  ; default
+  [dmp2000]
+  AutoLineFeed=0
+  ```
+  Without the section, the former devices (ready printer, one joystick, no card). `EmulatorEngine::ApplyPeripherals`
+  applies it when the machine settings change (not on a power cycle: nothing is unplugged by switching off), through
+  the device catalogue of the `Motherboard` (`SetExpansionChain`, `SetPrinterDevice`, `SetJoystickDevice`): a
+  configuration already in place is left as is, so the devices keep their state.
+- Saved states: chunk `PERI` (printer latch, then connector / position / id of each plugged device), always written;
+  chunk `DEVC` per device with a state (connector, position, id, version, payload: PlayCity, Multiface II). A state
+  without `PERI` (older builds) leaves the connectors as they are; the former `PCIT` chunk is still read. Restoring
+  the printer latch is not a /STROBE edge (`IPrinterDevice::SyncPins`). Not in the state: the DMP 2000 page in
+  progress, the host input of the joysticks.
+
 ## 8. Debug and UI
 
 - DebugServer: `listDevices`, `getDevice {id}` (generic, from `Describe`), `plugDevice` / `unplugDevice`.
