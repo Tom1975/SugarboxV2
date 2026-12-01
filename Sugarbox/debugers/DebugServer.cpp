@@ -1634,6 +1634,11 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
          resp["pagedIn"] = board->GetMultiface()->IsPagedIn();
          resp["stopPending"] = board->GetMultiface()->IsStopPending();
       }
+      else if (device == board->GetMagnumPhaser())
+      {
+         resp["aimX"] = board->GetMagnumPhaser()->AimX();
+         resp["aimY"] = board->GetMagnumPhaser()->AimY();
+      }
       else if (device == board->GetLightPen())
       {
          // Point of the monitor it is held against (-1 : none), and what the CRTC latched
@@ -1680,6 +1685,13 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
          commons.push_back({ {"plugged", plugged}, {"switches", plugged ? device->Switches() : 0} });
       }
       resp["commons"] = commons;
+      if (named == board->GetWestPhaser() || named == board->GetGunstick())
+      {
+         JoystickLightGun* gun = static_cast<JoystickLightGun*>(named);
+         resp["aimX"] = gun->AimX();
+         resp["aimY"] = gun->AimY();
+         resp["flashes"] = gun->Flashes();
+      }
       if (named == board->GetAmxMouse())
       {
          resp["pendingX"] = board->GetAmxMouse()->PendingX();

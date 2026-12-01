@@ -152,8 +152,7 @@ void UserInterface::RenderPlatformWindows()
 void UserInterface::DrawLightPenPointer()
 {
    Motherboard* board = emulation_->GetEngine()->GetMotherboard();
-   LightPen* pen = board->GetLightPen();
-   if (!board->GetExpansionPort()->IsPlugged(pen) || SDL_GetMouseFocus() != window_ || ImGui::GetIO().WantCaptureMouse) return;
+   if (board->PluggedLightSensors().empty() || SDL_GetMouseFocus() != window_ || ImGui::GetIO().WantCaptureMouse) return;
 
    float window_x = 0.0f, window_y = 0.0f;
    SDL_GetMouseState(&window_x, &window_y);
@@ -165,7 +164,8 @@ void UserInterface::DrawLightPenPointer()
    const ImVec2 at(viewport->Pos.x + window_x, viewport->Pos.y + window_y);
    ImDrawList* draw = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
    const float size = ImGui::GetFontSize();
-   const bool pressed = pen->AimY() >= 0;
+   // The left button : the pen pressed, or the trigger pulled
+   const bool pressed = (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
    const ImU32 dark = IM_COL32(0, 0, 0, 200);
    const ImU32 light = pressed ? IM_COL32(255, 80, 60, 255) : IM_COL32(255, 255, 255, 230);
    // Black under white : seen on any colour of the CPC screen

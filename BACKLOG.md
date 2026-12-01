@@ -95,8 +95,8 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 - Storage / modern: M4 Board (SD, Wi-Fi, ROMs), Albireo (USB, CH376), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
   Dobbertin HD20, 3.5" drive as drive B.
 - Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM/ROM boards.
-- Input: light pen button (wiring to find), light guns (Amstrad Magnum Phaser, Trojan Light Phazer, Gunstick,
-  Westphaser), Kempston mouse, Multiplay, two-button joystick.
+- Input: light pen button (wiring to find), Trojan Light Phazer (Plus AUX socket), Kempston mouse, Multiplay,
+  two-button joystick.
 - Communication / misc: RS232 interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers
   (Dart Scanner, VidiCPC).
 

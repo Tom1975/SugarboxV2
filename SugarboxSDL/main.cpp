@@ -474,15 +474,26 @@ namespace
 
    void SugarboxSDL::HandleMouse(const SDL_Event& event)
    {
-      // Light pen : the pointer over the CPC screen is the pen ; the left button holds it against the screen (only
-      // then it sees the light), moving with the button held draws
+      // Light pen and light guns : the pointer over the CPC screen is where they look. The left button presses the
+      // pen against the screen (it only sees the light then, hold to draw) ; for a gun, it is the trigger and the gun
+      // always looks at the screen.
       Motherboard* board = emulation_.GetEngine()->GetMotherboard();
-      LightPen* pen = board->GetLightPen();
-      const bool pen_plugged = board->GetExpansionPort()->IsPlugged(pen);
+      const std::vector<ILightSensor*> sensors = board->PluggedLightSensors();
+      const bool pen_plugged = !sensors.empty();
       if (pen_plugged)
       {
          const SDL_WindowID window = SDL_GetWindowID(window_);
          int x = 0, y = 0;
+         auto aim = [&](float window_x, float window_y)
+         {
+            const bool on_screen = !ui_.WantsMouse() && display_.WindowToMonitor(window_x, window_y, x, y);
+            for (ILightSensor* sensor : sensors)
+            {
+               if (sensor->SensesWhenPressed() && !pen_pressed_) continue;
+               if (on_screen) sensor->HostAim(x, y);
+               else sensor->HostAway();
+            }
+         };
          switch (event.type)
          {
          case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -490,29 +501,34 @@ namespace
                && display_.WindowToMonitor(event.button.x, event.button.y, x, y))
             {
                pen_pressed_ = true;
-               pen->HostAim(x, y);
+               aim(event.button.x, event.button.y);
+               for (ILightSensor* sensor : sensors) sensor->HostTrigger(true);
             }
             break;
          case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (event.button.button == SDL_BUTTON_LEFT)
+            if (event.button.button == SDL_BUTTON_LEFT && pen_pressed_)
             {
                pen_pressed_ = false;
-               pen->HostAway();
+               for (ILightSensor* sensor : sensors)
+               {
+                  sensor->HostTrigger(false);
+                  if (sensor->SensesWhenPressed()) sensor->HostAway();
+               }
             }
             break;
          case SDL_EVENT_MOUSE_MOTION:
-            if (pen_pressed_ && event.motion.windowID == window)
-            {
-               if (display_.WindowToMonitor(event.motion.x, event.motion.y, x, y)) pen->HostAim(x, y);
-               else pen->HostAway();
-            }
+            if (event.motion.windowID == window) aim(event.motion.x, event.motion.y);
             break;
          case SDL_EVENT_WINDOW_MOUSE_LEAVE:
          case SDL_EVENT_WINDOW_FOCUS_LOST:
             if (event.window.windowID == window)
             {
                pen_pressed_ = false;
-               pen->HostAway();
+               for (ILightSensor* sensor : sensors)
+               {
+                  sensor->HostTrigger(false);
+                  sensor->HostAway();
+               }
             }
             break;
          default:

@@ -94,6 +94,14 @@ then (hold to draw); monitor point 145 + 768 u, 25 + 272 v in SDL and Qt. The cl
 AMX Mouse capture. PROVISIONAL P19 (no CRTC delay, one pixel, button not modelled). The old
 "lightgun" code that copied MA into R16 / R17 on every character is gone.
 
+### Light guns (done)
+
+`ILightSensor` (monitor coordinates, `HostAim`, `HostTrigger`) is shared: the `Monitor` tells every sensor plugged.
+West Phaser (light on Up, trigger on Fire 1) and Gunstick (light on Down, trigger on Fire 2) are `JoystickLightGun`
+on COM1, clocked: the light switch stays closed about one line (64 us) after the beam. Magnum Phaser (expansion):
+LPEN while the trigger is held. PROVISIONAL P20. Host side: a gun always looks at the screen (crosshair), the click
+is the trigger. Trojan Light Phazer (Plus AUX socket) not modelled.
+
 ### Hot plug
 
 Allowed. Plugging: `PowerOn()` on the device, decode table rebuilt, the device added to the scheduler. Unplugging:

@@ -335,31 +335,33 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
 {
    if (watched != &display_) return QMainWindow::eventFilter(watched, event);
 
-   // Light pen : a crosshair over the CPC screen ; the left button holds the pen against the screen (only then it
-   // sees the light), moving with the button held draws. The display shows the part 145, 25, 768 x 272 of the
-   // monitor lines over the whole widget (CDisplay).
-   bool pen_plugged = false;
+   // Light pen and light guns : a crosshair over the CPC screen. The left button presses the pen against the screen
+   // (it only sees the light then, hold to draw) ; for a gun, it is the trigger and the gun always looks at the
+   // screen. The display shows the part 145, 25, 768 x 272 of the monitor lines over the whole widget (CDisplay).
    if (emulation_ != nullptr && emulation_->GetEngine() != nullptr)
    {
       Motherboard* board = emulation_->GetEngine()->GetMotherboard();
-      LightPen* pen = board->GetLightPen();
-      pen_plugged = board->GetExpansionPort()->IsPlugged(pen);
-      if (pen_plugged != (display_.cursor().shape() == Qt::CrossCursor))
+      const std::vector<ILightSensor*> sensors = board->PluggedLightSensors();
+      const bool plugged = !sensors.empty();
+      if (plugged != (display_.cursor().shape() == Qt::CrossCursor))
       {
-         if (pen_plugged) display_.setCursor(Qt::CrossCursor);
+         if (plugged) display_.setCursor(Qt::CrossCursor);
          else display_.unsetCursor();
       }
-      if (pen_plugged)
+      if (plugged)
       {
-         auto aim = [this, pen](QEvent* e)
+         auto aim = [this, &sensors](QEvent* e)
          {
             const QPointF position = static_cast<QMouseEvent*>(e)->position();
             const double u = position.x() / display_.width();
             const double v = position.y() / display_.height();
-            if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0)
-               pen->HostAim(145 + static_cast<int>(u * 768), 25 + static_cast<int>(v * 272));
-            else
-               pen->HostAway();
+            const bool on_screen = u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0;
+            for (ILightSensor* sensor : sensors)
+            {
+               if (sensor->SensesWhenPressed() && !pen_pressed_) continue;
+               if (on_screen) sensor->HostAim(145 + static_cast<int>(u * 768), 25 + static_cast<int>(v * 272));
+               else sensor->HostAway();
+            }
          };
          switch (event->type())
          {
@@ -368,6 +370,7 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
             {
                pen_pressed_ = true;
                aim(event);
+               for (ILightSensor* sensor : sensors) sensor->HostTrigger(true);
                return true;
             }
             break;
@@ -375,22 +378,30 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
             if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
             {
                pen_pressed_ = false;
-               pen->HostAway();
+               for (ILightSensor* sensor : sensors)
+               {
+                  sensor->HostTrigger(false);
+                  if (sensor->SensesWhenPressed()) sensor->HostAway();
+               }
                return true;
             }
             break;
          case QEvent::MouseMove:
-            if (pen_pressed_) aim(event);
+            aim(event);
             break;
          case QEvent::Leave:
          case QEvent::FocusOut:
             pen_pressed_ = false;
-            pen->HostAway();
+            for (ILightSensor* sensor : sensors)
+            {
+               sensor->HostTrigger(false);
+               sensor->HostAway();
+            }
             break;
          default:
             break;
          }
-         // The clicks are the pen's : the AMX Mouse is not captured meanwhile
+         // The clicks are for the light devices : the AMX Mouse is not captured meanwhile
          return QMainWindow::eventFilter(watched, event);
       }
       pen_pressed_ = false;

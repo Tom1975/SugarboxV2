@@ -192,7 +192,7 @@ def test_list_devices_gives_the_default_connectors(emulator):
     ids = [d["id"] for d in resp["catalog"]["expansion"]]
     assert "playcity" in ids and "multiface2" in ids and "lightpen" in ids
     assert "dmp2000" in [d["id"] for d in resp["catalog"]["printer"]]
-    assert [d["id"] for d in resp["catalog"]["joystick"][0]] == ["joystick", "amx_mouse"]
+    assert [d["id"] for d in resp["catalog"]["joystick"][0]] == ["joystick", "amx_mouse", "west_phaser", "gunstick"]
     assert [d["id"] for d in resp["catalog"]["joystick"][1]] == ["joystick"]
 
 
@@ -259,3 +259,16 @@ def test_light_pen(emulator):
     assert dev["plugged"] is True and dev["aimX"] == -1 and "r16" in dev
     resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "lightpen"})
     assert resp["plugged"]["expansion"] == []
+
+
+def test_light_guns(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "gunstick", "common": 0})
+    assert resp["plugged"]["joystick"] == ["gunstick", None]
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "gunstick"})
+    assert dev["commons"][0]["plugged"] is True and "flashes" in dev
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "magnum_phaser"})
+    assert resp["plugged"]["expansion"] == ["magnum_phaser"]
+    send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "magnum_phaser"})
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 0})
+    assert resp["plugged"]["joystick"] == ["joystick", None]

@@ -46,6 +46,7 @@ namespace
       if (id == "playcity") return "2 x YMZ294, Z84C30 CTC (#F880-#F98x)";
       if (id == "multiface2") return "8 KB ROM, 8 KB RAM, STOP button";
       if (id == "lightpen") return "LPEN -> CRTC R16 / R17 ; click on the CPC screen to press the pen (hold to draw)";
+      if (id == "magnum_phaser") return "Light gun : LPEN -> CRTC R16 / R17 while the trigger (click) is held";
       return "";
    }
 }
