@@ -165,6 +165,15 @@ Done:
   warnings (address conflicts, device not available on this machine), status bar LEDs, Multiface STOP button.
 - Qt: same view afterwards.
 
+Done:
+- DebugServer: `listDevices`, `getDevice {id}`, `plugDevice {connector, id, position | common}`, `unplugDevice`,
+  `multifaceStop`, `savePrinterOutput {format, path}`, `clearPrinterOutput` (protocol tests in `test_protocol.py`).
+- SDL: Machine > Peripherals..., a system window of its own: expansion chain as cards (move, unplug, drag and drop
+  from the catalogue), Multiface LED and STOP; printer device, BUSY, DMP 2000 DIP switch and output (text, PDF);
+  Digiblaster level; joysticks COM1 / COM2 and switches; keep as the machine default / back to it. Machine >
+  Multiface II STOP; status bar LEDs MF2 and PRN. Joystick 2 configurable in the settings.
+- Qt: Peripherals menu and non modal dialog with the same content.
+
 ## 9. Steps
 
 Each step is a PR with its tests; the full suite is replayed after each one.
