@@ -127,6 +127,7 @@ namespace
       std::string speed_;
       bool running_ = true;
       bool mouse_captured_ = false;
+      bool pen_pressed_ = false;
       float mouse_rest_x_ = 0.0f;
       float mouse_rest_y_ = 0.0f;
       unsigned char mouse_buttons_ = 0;
@@ -473,22 +474,54 @@ namespace
 
    void SugarboxSDL::HandleMouse(const SDL_Event& event)
    {
-      // Light pen : the pointer over the CPC screen is the pen held against it
+      // Light pen : the pointer over the CPC screen is the pen ; the left button holds it against the screen (only
+      // then it sees the light), moving with the button held draws
       Motherboard* board = emulation_.GetEngine()->GetMotherboard();
       LightPen* pen = board->GetLightPen();
-      if (board->GetExpansionPort()->IsPlugged(pen))
+      const bool pen_plugged = board->GetExpansionPort()->IsPlugged(pen);
+      if (pen_plugged)
       {
          const SDL_WindowID window = SDL_GetWindowID(window_);
-         if (event.type == SDL_EVENT_MOUSE_MOTION && event.motion.windowID == window)
+         int x = 0, y = 0;
+         switch (event.type)
          {
-            int x = 0, y = 0;
-            if (!ui_.WantsMouse() && display_.WindowToMonitor(event.motion.x, event.motion.y, x, y)) pen->HostAim(x, y);
-            else pen->HostAway();
+         case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            if (event.button.windowID == window && event.button.button == SDL_BUTTON_LEFT && !ui_.WantsMouse()
+               && display_.WindowToMonitor(event.button.x, event.button.y, x, y))
+            {
+               pen_pressed_ = true;
+               pen->HostAim(x, y);
+            }
+            break;
+         case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (event.button.button == SDL_BUTTON_LEFT)
+            {
+               pen_pressed_ = false;
+               pen->HostAway();
+            }
+            break;
+         case SDL_EVENT_MOUSE_MOTION:
+            if (pen_pressed_ && event.motion.windowID == window)
+            {
+               if (display_.WindowToMonitor(event.motion.x, event.motion.y, x, y)) pen->HostAim(x, y);
+               else pen->HostAway();
+            }
+            break;
+         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (event.window.windowID == window)
+            {
+               pen_pressed_ = false;
+               pen->HostAway();
+            }
+            break;
+         default:
+            break;
          }
-         else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE && event.window.windowID == window)
-         {
-            pen->HostAway();
-         }
+      }
+      else
+      {
+         pen_pressed_ = false;
       }
 
       AmxMouse* mouse = PluggedAmxMouse();
@@ -507,8 +540,9 @@ namespace
          if (event.button.windowID != main_window) break;
          if (!mouse_captured_)
          {
-            // A click on the CPC screen hands the mouse over to the AMX Mouse
-            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !ui_.WantsMouse())
+            // A click on the CPC screen hands the mouse over to the AMX Mouse (unless the light pen takes the clicks)
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !ui_.WantsMouse()
+               && !pen_plugged)
             {
                mouse_captured_ = true;
                mouse_rest_x_ = mouse_rest_y_ = 0.0f;

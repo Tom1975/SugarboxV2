@@ -335,29 +335,65 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
 {
    if (watched != &display_) return QMainWindow::eventFilter(watched, event);
 
-   // Light pen : the pointer over the CPC screen is the pen held against it. The display shows the part 145, 25,
-   // 768 x 272 of the monitor lines over the whole widget (CDisplay).
+   // Light pen : a crosshair over the CPC screen ; the left button holds the pen against the screen (only then it
+   // sees the light), moving with the button held draws. The display shows the part 145, 25, 768 x 272 of the
+   // monitor lines over the whole widget (CDisplay).
+   bool pen_plugged = false;
    if (emulation_ != nullptr && emulation_->GetEngine() != nullptr)
    {
       Motherboard* board = emulation_->GetEngine()->GetMotherboard();
       LightPen* pen = board->GetLightPen();
-      if (board->GetExpansionPort()->IsPlugged(pen))
+      pen_plugged = board->GetExpansionPort()->IsPlugged(pen);
+      if (pen_plugged != (display_.cursor().shape() == Qt::CrossCursor))
       {
-         if (event->type() == QEvent::MouseMove && !mouse_captured_)
+         if (pen_plugged) display_.setCursor(Qt::CrossCursor);
+         else display_.unsetCursor();
+      }
+      if (pen_plugged)
+      {
+         auto aim = [this, pen](QEvent* e)
          {
-            const QPointF position = static_cast<QMouseEvent*>(event)->position();
+            const QPointF position = static_cast<QMouseEvent*>(e)->position();
             const double u = position.x() / display_.width();
             const double v = position.y() / display_.height();
             if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0)
                pen->HostAim(145 + static_cast<int>(u * 768), 25 + static_cast<int>(v * 272));
             else
                pen->HostAway();
-         }
-         else if (event->type() == QEvent::Leave)
+         };
+         switch (event->type())
          {
+         case QEvent::MouseButtonPress:
+            if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+            {
+               pen_pressed_ = true;
+               aim(event);
+               return true;
+            }
+            break;
+         case QEvent::MouseButtonRelease:
+            if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+            {
+               pen_pressed_ = false;
+               pen->HostAway();
+               return true;
+            }
+            break;
+         case QEvent::MouseMove:
+            if (pen_pressed_) aim(event);
+            break;
+         case QEvent::Leave:
+         case QEvent::FocusOut:
+            pen_pressed_ = false;
             pen->HostAway();
+            break;
+         default:
+            break;
          }
+         // The clicks are the pen's : the AMX Mouse is not captured meanwhile
+         return QMainWindow::eventFilter(watched, event);
       }
+      pen_pressed_ = false;
    }
 
    AmxMouse* mouse = PluggedAmxMouse();

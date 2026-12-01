@@ -88,8 +88,10 @@ mask), ROM boards, X-Mem. A device that decodes a smaller window will need a fin
 LPEN (pin 47) is wired: `ExpansionPort::PulseLpen` -> `CRTC::LightPenStrobe` (LPSTB rising edge: MA in R16 / R17,
 CRTC 1 status bit 6). `LightPen` (DK'tronics) is also an `ILightSensor` of the `Monitor`: on each microsecond the
 monitor looks at the 16 pixels the GATE ARRAY just drew at the beam position; when the point the pen is held against
-is lit above a threshold, the pen pulses LPEN. Host side: the pointer over the CPC screen is the pen (monitor point
-145 + 768 u, 25 + 272 v in SDL and Qt). PROVISIONAL P19 (no CRTC delay, one pixel, button not modelled). The old
+is lit above a threshold, the pen pulses LPEN. Host side: a crosshair over the CPC screen while the pen is plugged (drawn by
+the SDL interface, Qt cross cursor); the left button presses the pen against the screen, it only sees the light
+then (hold to draw); monitor point 145 + 768 u, 25 + 272 v in SDL and Qt. The clicks go to the pen, not to the
+AMX Mouse capture. PROVISIONAL P19 (no CRTC delay, one pixel, button not modelled). The old
 "lightgun" code that copied MA into R16 / R17 on every character is gone.
 
 ### Hot plug

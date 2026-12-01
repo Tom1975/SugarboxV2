@@ -125,6 +125,8 @@ protected:
    void DrawMenuBar();
    void DrawDiskMenu(int drive);
    void DrawStatusBar(const Statistics& statistics);
+   // Light pen plugged : a crosshair instead of the pointer over the CPC screen (a dot while the pen is pressed)
+   void DrawLightPenPointer();
    void DrawDriveStatus(int drive);
    bool IsSpeed(int limit, int speed) const;
    void SetSpeed(int limit, int speed);

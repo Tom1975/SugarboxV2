@@ -149,6 +149,39 @@ void UserInterface::RenderPlatformWindows()
    ImGui::RenderPlatformWindowsDefault();
 }
 
+void UserInterface::DrawLightPenPointer()
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   LightPen* pen = board->GetLightPen();
+   if (!board->GetExpansionPort()->IsPlugged(pen) || SDL_GetMouseFocus() != window_ || ImGui::GetIO().WantCaptureMouse) return;
+
+   float window_x = 0.0f, window_y = 0.0f;
+   SDL_GetMouseState(&window_x, &window_y);
+   int x = 0, y = 0;
+   if (!display_->WindowToMonitor(window_x, window_y, x, y)) return;
+
+   ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   const ImVec2 at(viewport->Pos.x + window_x, viewport->Pos.y + window_y);
+   ImDrawList* draw = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+   const float size = ImGui::GetFontSize();
+   const bool pressed = pen->AimY() >= 0;
+   const ImU32 dark = IM_COL32(0, 0, 0, 200);
+   const ImU32 light = pressed ? IM_COL32(255, 80, 60, 255) : IM_COL32(255, 255, 255, 230);
+   // Black under white : seen on any colour of the CPC screen
+   for (int pass = 0; pass < 2; pass++)
+   {
+      const ImU32 colour = pass == 0 ? dark : light;
+      const float thickness = pass == 0 ? 3.0f : 1.0f;
+      draw->AddLine(ImVec2(at.x - size, at.y), ImVec2(at.x - size * 0.3f, at.y), colour, thickness);
+      draw->AddLine(ImVec2(at.x + size * 0.3f, at.y), ImVec2(at.x + size, at.y), colour, thickness);
+      draw->AddLine(ImVec2(at.x, at.y - size), ImVec2(at.x, at.y - size * 0.3f), colour, thickness);
+      draw->AddLine(ImVec2(at.x, at.y + size * 0.3f), ImVec2(at.x, at.y + size), colour, thickness);
+      draw->AddCircle(at, size * 0.3f, colour, 0, thickness);
+   }
+   if (pressed) draw->AddCircleFilled(at, size * 0.15f, light);
+}
+
 bool UserInterface::WantsMouse() const
 {
    return initialised_ && ImGui::GetIO().WantCaptureMouse;
@@ -204,6 +237,7 @@ void UserInterface::BuildFrame(const Statistics& statistics)
       open_debugger_ = false;
       debugger_.OpenDebugger();
    }
+   DrawLightPenPointer();
    debugger_.Draw();
    peripherals_.Draw();
    settings_dialog_.Draw();

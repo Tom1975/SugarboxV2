@@ -113,6 +113,7 @@ public:
    AmxMouse* PluggedAmxMouse();
    void ReleaseMouse();
    bool mouse_captured_ = false;
+   bool pen_pressed_ = false;
    QPoint mouse_center_;
    float mouse_rest_x_ = 0.0f;
    float mouse_rest_y_ = 0.0f;
