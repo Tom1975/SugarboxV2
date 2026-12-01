@@ -98,6 +98,7 @@ bool UserInterface::Init(SDL_Window* window, SDLDisplay* display, Emulation* emu
 
    settings_dialog_.Init(window, host);
    debugger_.Init(emulation);
+   peripherals_.Init(window, emulation);
 
    // Disk formats. The strings are all stored before the filters point to them.
    const std::vector<FormatType*> load_formats = disk_builder_.GetFormatsList(DiskBuilder::READ);
@@ -150,7 +151,7 @@ void UserInterface::RenderPlatformWindows()
 
 bool UserInterface::WantsKeyboard() const
 {
-   return initialised_ && (ImGui::GetIO().WantCaptureKeyboard || debugger_.HasFocus() || settings_dialog_.HasFocus());
+   return initialised_ && (ImGui::GetIO().WantCaptureKeyboard || debugger_.HasFocus() || peripherals_.HasFocus() || settings_dialog_.HasFocus());
 }
 
 ///////////////////////////////////////////////////
@@ -199,6 +200,7 @@ void UserInterface::BuildFrame(const Statistics& statistics)
       debugger_.OpenDebugger();
    }
    debugger_.Draw();
+   peripherals_.Draw();
    settings_dialog_.Draw();
    popup_open_ = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 
@@ -344,6 +346,8 @@ void UserInterface::DrawMenuBar()
          }
          ImGui::PopID();
       }
+      ImGui::Separator();
+      peripherals_.DrawMenu();
       ImGui::EndMenu();
    }
 
@@ -522,6 +526,8 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
          ImGui::SameLine(0.0f, ImGui::GetFontSize());
          ImGui::Text("Tape %02u:%02u / %02u:%02u", counter / 60, counter % 60, tape_length / 60, tape_length % 60);
       }
+
+      peripherals_.DrawStatus();
 
       if (sound_->IsMuted())
       {

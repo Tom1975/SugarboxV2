@@ -10,6 +10,7 @@
 #include "SettingsList.h"
 
 #include "DebuggerWindows.h"
+#include "PeripheralsWindow.h"
 #include "SDLDisplay.h"
 #include "SettingsDialog.h"
 
@@ -139,6 +140,7 @@ protected:
 
    SettingsDialog settings_dialog_;
    DebuggerWindows debugger_;
+   PeripheralsWindow peripherals_;
    bool open_debugger_ = false;
 
    // File dialogs : the filters must live until the dialog is closed
