@@ -192,6 +192,20 @@ def test_list_devices_gives_the_default_connectors(emulator):
     ids = [d["id"] for d in resp["catalog"]["expansion"]]
     assert "playcity" in ids and "multiface2" in ids
     assert "dmp2000" in [d["id"] for d in resp["catalog"]["printer"]]
+    assert [d["id"] for d in resp["catalog"]["joystick"][0]] == ["joystick", "amx_mouse"]
+    assert [d["id"] for d in resp["catalog"]["joystick"][1]] == ["joystick"]
+
+
+def test_amx_mouse_on_com1(emulator):
+    sock, reader = emulator
+    # Replaces the joystick on COM1, as the printer device is replaced
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "amx_mouse", "common": 0})
+    assert resp["plugged"]["joystick"] == ["amx_mouse", None]
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "amx_mouse"})
+    assert dev["commons"][0]["plugged"] is True and dev["pendingX"] == 0
+    assert "error" in send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "amx_mouse", "common": 1})
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 0})
+    assert resp["plugged"]["joystick"] == ["joystick", None]
 
 
 def test_plug_and_unplug_expansion_cards(emulator):

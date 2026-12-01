@@ -50,6 +50,10 @@ public:
    // A text is edited in the interface, or one of its windows has the focus : the keys are not
    // for the emulated keyboard
    bool WantsKeyboard() const;
+   // The pointer is over one of the windows of the interface : the mouse is not for the CPC
+   bool WantsMouse() const;
+   // Shown for a few seconds in the status bar
+   void Notify(const std::string& message) { ShowMessage(message); }
    // The emulation stopped (any thread) : the debugger shows where, and opens if asked
    void NotifyStop(bool open_debugger) { debugger_.NotifyStop(open_debugger); }
    void OpenDebugger() { open_debugger_ = true; }

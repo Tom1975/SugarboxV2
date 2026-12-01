@@ -297,9 +297,16 @@ void PeripheralsWindow::DrawJoystick()
    {
       ImGui::PushID(common);
       IJoystickDevice* device = board->GetJoystickPort()->Device(common);
-      bool plugged = device != nullptr;
-      if (ImGui::Checkbox(kCommons[common], &plugged))
-         SetJoystick(common, plugged ? board->JoystickCatalog(common)->Id() : "");
+      ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+      if (ImGui::BeginCombo(kCommons[common], device != nullptr ? device->Name() : "Nothing plugged"))
+      {
+         if (ImGui::Selectable("Nothing plugged", device == nullptr)) SetJoystick(common, "");
+         for (IJoystickDevice* candidate : board->JoystickCatalog(common))
+         {
+            if (ImGui::Selectable(candidate->Name(), candidate == device)) SetJoystick(common, candidate->Id());
+         }
+         ImGui::EndCombo();
+      }
       if (common == 1 && ImGui::IsItemHovered())
          ImGui::SetTooltip("As on the real CPC, the second joystick types the keys 6, 5, R, T, G, F, B and V");
       if (device != nullptr)
@@ -311,6 +318,8 @@ void PeripheralsWindow::DrawJoystick()
             Led(kSwitches[bit], (switches >> bit) & 1);
          }
       }
+      if (device == board->GetAmxMouse())
+         ImGui::TextDisabled("Click on the CPC screen to hand the mouse over, Ctrl+Alt to take it back.");
       ImGui::PopID();
    }
 }

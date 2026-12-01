@@ -33,6 +33,7 @@ status_speed_("0", this), status_tape_(this), status_disk_(this)
    menuBar()->setFocusPolicy(Qt::ClickFocus); 
    
    setCentralWidget(&display_);
+   display_.installEventFilter(this);
 
    clear();
 
@@ -310,8 +311,103 @@ int SugarboxApp::RunApp(SugarboxInitialisation& init)
    return 0;
 }
 
+AmxMouse* SugarboxApp::PluggedAmxMouse()
+{
+   if (emulation_ == nullptr || emulation_->GetEngine() == nullptr) return nullptr;
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   AmxMouse* mouse = board->GetAmxMouse();
+   return (board->GetJoystickPort()->Device(JoystickPort::kCom1) == mouse) ? mouse : nullptr;
+}
+
+void SugarboxApp::ReleaseMouse()
+{
+   if (!mouse_captured_) return;
+   mouse_captured_ = false;
+   display_.releaseMouse();
+   display_.setMouseTracking(false);
+   display_.unsetCursor();
+   mouse_buttons_ = 0;
+   if (AmxMouse* mouse = PluggedAmxMouse()) mouse->HostButtons(0);
+}
+
+bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
+{
+   if (watched != &display_) return QMainWindow::eventFilter(watched, event);
+   AmxMouse* mouse = PluggedAmxMouse();
+   if (mouse == nullptr)
+   {
+      ReleaseMouse();
+      return QMainWindow::eventFilter(watched, event);
+   }
+
+   switch (event->type())
+   {
+   case QEvent::MouseButtonPress:
+   case QEvent::MouseButtonRelease:
+   {
+      QMouseEvent* mouse_event = static_cast<QMouseEvent*>(event);
+      if (!mouse_captured_)
+      {
+         // A click on the CPC screen hands the mouse over to the AMX Mouse
+         if (event->type() == QEvent::MouseButtonPress && mouse_event->button() == Qt::LeftButton)
+         {
+            mouse_captured_ = true;
+            mouse_rest_x_ = mouse_rest_y_ = 0.0f;
+            mouse_center_ = display_.mapToGlobal(display_.rect().center());
+            QCursor::setPos(mouse_center_);
+            display_.setCursor(Qt::BlankCursor);
+            display_.setMouseTracking(true);
+            display_.grabMouse();
+            statusBar()->showMessage("AMX Mouse : the mouse goes to the CPC (Ctrl+Alt to release it)", 4000);
+         }
+         return true;
+      }
+      unsigned char bit = 0;
+      if (mouse_event->button() == Qt::LeftButton) bit = AmxMouse::kLeftButton;
+      else if (mouse_event->button() == Qt::RightButton) bit = AmxMouse::kRightButton;
+      else if (mouse_event->button() == Qt::MiddleButton) bit = AmxMouse::kMiddleButton;
+      if (event->type() == QEvent::MouseButtonPress) mouse_buttons_ |= bit;
+      else mouse_buttons_ &= static_cast<unsigned char>(~bit);
+      mouse->HostButtons(mouse_buttons_);
+      return true;
+   }
+
+   case QEvent::MouseMove:
+   {
+      if (!mouse_captured_) break;
+      // The cursor is brought back to the centre : its distance from it is the movement. Two pixels a step.
+      const QPoint position = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
+      const QPoint delta = position - mouse_center_;
+      if (delta.isNull()) return true;
+      constexpr float kPixelsPerStep = 2.0f;
+      mouse_rest_x_ += delta.x() / kPixelsPerStep;
+      mouse_rest_y_ += delta.y() / kPixelsPerStep;
+      const int dx = static_cast<int>(mouse_rest_x_);
+      const int dy = static_cast<int>(mouse_rest_y_);
+      mouse_rest_x_ -= dx;
+      mouse_rest_y_ -= dy;
+      if (dx != 0 || dy != 0) mouse->HostMove(dx, dy);
+      QCursor::setPos(mouse_center_);
+      return true;
+   }
+
+   case QEvent::FocusOut:
+      ReleaseMouse();
+      break;
+
+   default:
+      break;
+   }
+   return QMainWindow::eventFilter(watched, event);
+}
+
 void SugarboxApp::keyPressEvent(QKeyEvent * event_keyboard)
 {
+   if (mouse_captured_ && (event_keyboard->modifiers() & Qt::ControlModifier) && (event_keyboard->modifiers() & Qt::AltModifier))
+   {
+      ReleaseMouse();
+      statusBar()->showMessage("Mouse released", 2000);
+   }
    // Convert this key to new config file !
    keyboard_handler_->SendScanCode(event_keyboard->nativeScanCode(), true);
    event_keyboard->ignore();

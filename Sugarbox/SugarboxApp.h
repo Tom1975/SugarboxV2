@@ -108,6 +108,16 @@ public:
    // Events
    void SizeChanged(int width, int height);
 
+   // AMX Mouse on the joystick port : the host mouse, captured by a click on the CPC screen (Ctrl+Alt releases it)
+   bool eventFilter(QObject* watched, QEvent* event) override;
+   AmxMouse* PluggedAmxMouse();
+   void ReleaseMouse();
+   bool mouse_captured_ = false;
+   QPoint mouse_center_;
+   float mouse_rest_x_ = 0.0f;
+   float mouse_rest_y_ = 0.0f;
+   unsigned char mouse_buttons_ = 0;
+
    // Keyboard
    virtual void keyPressEvent(QKeyEvent * event_keyboard);
    virtual void keyReleaseEvent(QKeyEvent *event_keyboard);

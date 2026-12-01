@@ -1596,8 +1596,16 @@ nlohmann::json DebugServer::DescribePeripherals()
    for (IPrinterDevice* device : board->PrinterCatalog())
       printers.push_back({ {"id", device->Id()}, {"name", device->Name()} });
    catalog[kConnectorPrinter] = printers;
-   IJoystickDevice* joystick = board->JoystickCatalog(0);
-   catalog[kConnectorJoystick] = json::array({ { {"id", joystick->Id()}, {"name", joystick->Name()} } });
+   // Per common pin : COM1, COM2
+   json joystick_catalog = json::array();
+   for (int common = 0; common < 2; common++)
+   {
+      json devices = json::array();
+      for (IJoystickDevice* device : board->JoystickCatalog(common))
+         devices.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+      joystick_catalog.push_back(devices);
+   }
+   catalog[kConnectorJoystick] = joystick_catalog;
 
    return { {"plugged", plugged}, {"catalog", catalog} };
 }
@@ -1648,17 +1656,26 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
          resp["dac"] = board->GetDigiblaster()->Dac();
       }
    }
-   else if (id == board->JoystickCatalog(0)->Id())
+   else if (board->FindJoystickDevice(id, 0) != nullptr || board->FindJoystickDevice(id, 1) != nullptr)
    {
-      resp["name"] = board->JoystickCatalog(0)->Name();
+      IJoystickDevice* named = board->FindJoystickDevice(id, 0) != nullptr ? board->FindJoystickDevice(id, 0)
+                                                                          : board->FindJoystickDevice(id, 1);
+      resp["name"] = named->Name();
       resp["connector"] = kConnectorJoystick;
+      // The common pins this kind of device can use, and what is on them now
       json commons = json::array();
       for (int common = 0; common < 2; common++)
       {
          IJoystickDevice* device = board->GetJoystickPort()->Device(common);
-         commons.push_back({ {"plugged", device != nullptr}, {"switches", device != nullptr ? device->Switches() : 0} });
+         const bool plugged = device != nullptr && id == device->Id();
+         commons.push_back({ {"plugged", plugged}, {"switches", plugged ? device->Switches() : 0} });
       }
       resp["commons"] = commons;
+      if (named == board->GetAmxMouse())
+      {
+         resp["pendingX"] = board->GetAmxMouse()->PendingX();
+         resp["pendingY"] = board->GetAmxMouse()->PendingY();
+      }
    }
    else
    {

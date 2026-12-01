@@ -38,7 +38,7 @@ private:
    void PlugSelectedCard();
    void UnplugSelectedCard();
    void SetPrinter(int index);
-   void SetJoystick(int common, bool plugged);
+   void SetJoystick(int common, int index);
    void SaveOutput(bool pdf);
    void KeepAsDefault();
    void BackToDefault();
@@ -68,7 +68,7 @@ private:
    QProgressBar* dac_ = nullptr;
 
    // Joystick port
-   QCheckBox* joystick_[2] = {};
+   QComboBox* joystick_[2] = {};
    QLabel* switches_[2] = {};
 
    QLabel* message_ = nullptr;

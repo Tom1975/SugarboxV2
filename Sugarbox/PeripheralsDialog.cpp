@@ -149,15 +149,17 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    static const char* kCommons[2] = { "COM1 (row 9)", "COM2 (row 6, through the first)" };
    for (int common = 0; common < 2; common++)
    {
-      joystick_[common] = new QCheckBox(kCommons[common]);
+      joystick_[common] = new QComboBox();
       switches_[common] = new QLabel();
-      connect(joystick_[common], &QCheckBox::toggled, this, [this, common](bool on)
+      connect(joystick_[common], QOverload<int>::of(&QComboBox::activated), this, [this, common](int index)
       {
-         if (!refreshing_) SetJoystick(common, on);
+         SetJoystick(common, index);
       });
-      joystick_layout->addWidget(joystick_[common], common, 0);
-      joystick_layout->addWidget(switches_[common], common, 1);
+      joystick_layout->addWidget(new QLabel(kCommons[common]), common, 0);
+      joystick_layout->addWidget(joystick_[common], common, 1);
+      joystick_layout->addWidget(switches_[common], common, 2);
    }
+   joystick_layout->addWidget(new QLabel("AMX Mouse : click on the CPC screen to hand the mouse over, Ctrl+Alt to take it back."), 2, 0, 1, 3);
    joystick_[1]->setToolTip("As on the real CPC, the second joystick types the keys 6, 5, R, T, G, F, B and V");
    layout->addWidget(joystick);
 
@@ -356,8 +358,16 @@ void PeripheralsDialog::RefreshJoystick()
    static const char* kSwitches[7] = { "Up", "Down", "Left", "Right", "F4", "F5", "F6" };
    for (int common = 0; common < 2; common++)
    {
+      const std::vector<IJoystickDevice*> catalog = Board()->JoystickCatalog(common);
+      if (joystick_[common]->count() != static_cast<int>(catalog.size()) + 1)
+      {
+         joystick_[common]->clear();
+         joystick_[common]->addItem("Nothing plugged", QString());
+         for (IJoystickDevice* device : catalog)
+            joystick_[common]->addItem(device->Name(), QString(device->Id()));
+      }
       IJoystickDevice* device = Board()->GetJoystickPort()->Device(common);
-      joystick_[common]->setChecked(device != nullptr);
+      joystick_[common]->setCurrentIndex(std::max(0, joystick_[common]->findData(QString(device != nullptr ? device->Id() : ""))));
       QString text;
       if (device != nullptr)
       {
@@ -371,13 +381,15 @@ void PeripheralsDialog::RefreshJoystick()
    }
 }
 
-void PeripheralsDialog::SetJoystick(int common, bool plugged)
+void PeripheralsDialog::SetJoystick(int common, int index)
 {
+   const std::string id = joystick_[common]->itemData(index).toString().toStdString();
    {
       const Emulation::CommandLock lock(emulation_);
-      Board()->SetJoystickDevice(common, plugged ? Board()->JoystickCatalog(common)->Id() : "");
+      Board()->SetJoystickDevice(common, id);
    }
    message_->clear();
+   Refresh();
 }
 
 ///////////////////////////////////////////////////

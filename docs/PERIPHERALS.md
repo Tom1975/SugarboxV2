@@ -119,6 +119,13 @@ Done: `JoystickPort` (two commons: COM1 = row 9, COM2 = row 6), `IJoystickDevice
 latches the switches with the keys, once a frame; `JoystickAction(joy, bits)` feeds the device on COM1 / COM2. The
 host button mapping is unchanged (kept on purpose).
 
+AMX Mouse (`AmxMouse`, COM1): a device with its own clock, scheduled by the run loops with the expansion cards
+(`Motherboard::HasClockedDevices` / `TickDevices`). Every 1/300 s it closes the direction pin of each axis while a
+step waits, one step a period (64 at most waiting); buttons on bits 4-6 (PROVISIONAL P18, after MAME). Rows 9 and 6
+are therefore read with the switches as they are (`KeyboardHandler::GetKeyboardMap`); the standard joystick still
+takes its host input once a frame (`IJoystickDevice::Latch`). Host side: a click on the CPC screen captures the mouse
+(SDL relative mode, Qt grab), Ctrl+Alt or losing the focus releases it; 2 host pixels a step.
+
 ## 6. Host interfaces
 
 For what leaves the machine, injected by the frontend:

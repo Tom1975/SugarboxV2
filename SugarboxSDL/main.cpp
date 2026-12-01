@@ -93,6 +93,10 @@ namespace
       void HandleEvent(const SDL_Event& event);
       void UpdateStatistics();
       void RenderFrame();
+      // AMX Mouse on the joystick port : the host mouse, captured by a click on the CPC screen (Ctrl+Alt releases it)
+      AmxMouse* PluggedAmxMouse();
+      void HandleMouse(const SDL_Event& event);
+      void ReleaseMouse();
       void StartDebugServer();
       void LoadMachines();
       void SaveSettingsAtExit();
@@ -122,6 +126,10 @@ namespace
       // Speed limit from the command line (empty : the one of the preferences)
       std::string speed_;
       bool running_ = true;
+      bool mouse_captured_ = false;
+      float mouse_rest_x_ = 0.0f;
+      float mouse_rest_y_ = 0.0f;
+      unsigned char mouse_buttons_ = 0;
       // A frame of the emulation waits to be shown
       bool frame_due_ = false;
       Uint64 last_render_ = 0;
@@ -382,6 +390,7 @@ namespace
       }
       ui_.ProcessEvent(event);
       gamepads_.HandleEvent(event);
+      HandleMouse(event);
 
       // The debugger windows are system windows too : only the main one is the CPC
       const SDL_WindowID main_window = SDL_GetWindowID(window_);
@@ -439,6 +448,92 @@ namespace
          {
             LoadMedia(event.drop.data);
          }
+         break;
+
+      default:
+         break;
+      }
+   }
+
+   AmxMouse* SugarboxSDL::PluggedAmxMouse()
+   {
+      Motherboard* board = emulation_.GetEngine()->GetMotherboard();
+      AmxMouse* mouse = board->GetAmxMouse();
+      return (board->GetJoystickPort()->Device(JoystickPort::kCom1) == mouse) ? mouse : nullptr;
+   }
+
+   void SugarboxSDL::ReleaseMouse()
+   {
+      if (!mouse_captured_) return;
+      mouse_captured_ = false;
+      SDL_SetWindowRelativeMouseMode(window_, false);
+      mouse_buttons_ = 0;
+      if (AmxMouse* mouse = PluggedAmxMouse()) mouse->HostButtons(0);
+   }
+
+   void SugarboxSDL::HandleMouse(const SDL_Event& event)
+   {
+      AmxMouse* mouse = PluggedAmxMouse();
+      if (mouse == nullptr)
+      {
+         ReleaseMouse();
+         return;
+      }
+      const SDL_WindowID main_window = SDL_GetWindowID(window_);
+
+      switch (event.type)
+      {
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+      {
+         if (event.button.windowID != main_window) break;
+         if (!mouse_captured_)
+         {
+            // A click on the CPC screen hands the mouse over to the AMX Mouse
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !ui_.WantsMouse())
+            {
+               mouse_captured_ = true;
+               mouse_rest_x_ = mouse_rest_y_ = 0.0f;
+               SDL_SetWindowRelativeMouseMode(window_, true);
+               ui_.Notify("AMX Mouse : the mouse goes to the CPC (Ctrl+Alt to release it)");
+            }
+            break;
+         }
+         unsigned char bit = 0;
+         if (event.button.button == SDL_BUTTON_LEFT) bit = AmxMouse::kLeftButton;
+         else if (event.button.button == SDL_BUTTON_RIGHT) bit = AmxMouse::kRightButton;
+         else if (event.button.button == SDL_BUTTON_MIDDLE) bit = AmxMouse::kMiddleButton;
+         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) mouse_buttons_ |= bit;
+         else mouse_buttons_ &= static_cast<unsigned char>(~bit);
+         mouse->HostButtons(mouse_buttons_);
+         break;
+      }
+
+      case SDL_EVENT_MOUSE_MOTION:
+      {
+         if (!mouse_captured_ || event.motion.windowID != main_window) break;
+         // Two pixels of the host for a step of the mouse
+         constexpr float kPixelsPerStep = 2.0f;
+         mouse_rest_x_ += event.motion.xrel / kPixelsPerStep;
+         mouse_rest_y_ += event.motion.yrel / kPixelsPerStep;
+         const int dx = static_cast<int>(mouse_rest_x_);
+         const int dy = static_cast<int>(mouse_rest_y_);
+         mouse_rest_x_ -= dx;
+         mouse_rest_y_ -= dy;
+         if (dx != 0 || dy != 0) mouse->HostMove(dx, dy);
+         break;
+      }
+
+      case SDL_EVENT_KEY_DOWN:
+         if (mouse_captured_ && (event.key.mod & SDL_KMOD_CTRL) != 0 && (event.key.mod & SDL_KMOD_ALT) != 0)
+         {
+            ReleaseMouse();
+            ui_.Notify("Mouse released");
+         }
+         break;
+
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+         if (event.window.windowID == main_window) ReleaseMouse();
          break;
 
       default:

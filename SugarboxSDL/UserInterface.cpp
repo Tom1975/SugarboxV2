@@ -149,6 +149,11 @@ void UserInterface::RenderPlatformWindows()
    ImGui::RenderPlatformWindowsDefault();
 }
 
+bool UserInterface::WantsMouse() const
+{
+   return initialised_ && ImGui::GetIO().WantCaptureMouse;
+}
+
 bool UserInterface::WantsKeyboard() const
 {
    return initialised_ && (ImGui::GetIO().WantCaptureKeyboard || debugger_.HasFocus() || peripherals_.HasFocus() || settings_dialog_.HasFocus());

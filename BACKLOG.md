@@ -97,7 +97,7 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   Dobbertin HD20, 3.5" drive as drive B.
 - Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM/ROM boards.
 - Input: DK'tronics light pen (CRTC R16/R17), light guns (Amstrad Magnum Phaser, Trojan Light Phazer, Gunstick,
-  Westphaser), AMX and Kempston mice, Multiplay, two-button joystick.
+  Westphaser), Kempston mouse, Multiplay, two-button joystick.
 - Communication / misc: RS232 interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers
   (Dart Scanner, VidiCPC).
 
