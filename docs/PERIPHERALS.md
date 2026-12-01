@@ -115,6 +115,14 @@ enabled and the latched number is a filled socket (8 bits compared, PROVISIONAL 
 `EmulatorEngine::LoadRomBoardSocket`; the state keeps the latch. UI: socket table (load, empty), name from the ROM
 header; DebugServer `getDevice rom_board`, `setRomBoardSocket {socket, path}`.
 
+### /WAIT and SOUND (done)
+
+/WAIT (READY): `ExpansionPort::SetWait(device, bool)`; a card holds it from T2 of an access it decodes (`IoWrite`, or
+`IoReadStart` for an IN, then `IoRead` once released); the Z80 I/O cycle stays in Tw one microsecond more while it
+is held (`Z80_Opcodes.hpp`, M_IO_W / M_IO_R + 4). Memory cycles and the fetch are not stretched yet. SOUND:
+`IExpansionDevice::HasSound` / `SoundLevel`; the port is an external source of the `SoundMixer` while such a card is
+plugged, the sum of the cards on both channels. PROVISIONAL P22.
+
 ### Hot plug
 
 Allowed. Plugging: `PowerOn()` on the device, decode table rebuilt, the device added to the scheduler. Unplugging:

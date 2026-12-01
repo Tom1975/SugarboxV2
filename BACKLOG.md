@@ -70,8 +70,9 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 ### Generic system (CPCCore)
 
-- [ ] Expansion connector, signals not modelled yet: /WAIT (READY), SOUND, /RFSH, /BUSRQ, memory write and
-  every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory windows finer than 16 KB.
+- [ ] Expansion connector, not modelled yet: /WAIT on memory cycles and the fetch (I/O cycles only), /RFSH,
+  /BUSRQ, memory write and every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory
+  windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
 - [ ] Device description: compatible machines (464 / 6128 / Plus), category, settings declared by the device
   (ROM file, switches, SD folder...) and read / written generically by the machine settings.
