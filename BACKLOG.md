@@ -70,13 +70,12 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 ### Generic system (CPCCore)
 
-- [ ] Expansion connector, signals not modelled yet: /WAIT (READY), LPEN, SOUND, /RFSH, /BUSRQ, memory write and
+- [ ] Expansion connector, signals not modelled yet: /WAIT (READY), SOUND, /RFSH, /BUSRQ, memory write and
   every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
 - [ ] Device description: compatible machines (464 / 6128 / Plus), category, settings declared by the device
   (ROM file, switches, SD folder...) and read / written generically by the machine settings.
-- [ ] Host interfaces still to define: pointer (mouse, light gun, light pen) in CPC screen coordinates and tied to
-  the beam position for LPEN, storage (SD card, USB key), serial line.
+- [ ] Host interfaces still to define: storage (SD card, USB key), serial line.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
 
@@ -96,7 +95,7 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 - Storage / modern: M4 Board (SD, Wi-Fi, ROMs), Albireo (USB, CH376), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
   Dobbertin HD20, 3.5" drive as drive B.
 - Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM/ROM boards.
-- Input: DK'tronics light pen (CRTC R16/R17), light guns (Amstrad Magnum Phaser, Trojan Light Phazer, Gunstick,
+- Input: light pen button (wiring to find), light guns (Amstrad Magnum Phaser, Trojan Light Phazer, Gunstick,
   Westphaser), Kempston mouse, Multiplay, two-button joystick.
 - Communication / misc: RS232 interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers
   (Dart Scanner, VidiCPC).

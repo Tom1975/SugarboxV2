@@ -190,7 +190,7 @@ def test_list_devices_gives_the_default_connectors(emulator):
     assert plugged["printer"] == "idle_printer"
     assert plugged["joystick"] == ["joystick", None]
     ids = [d["id"] for d in resp["catalog"]["expansion"]]
-    assert "playcity" in ids and "multiface2" in ids
+    assert "playcity" in ids and "multiface2" in ids and "lightpen" in ids
     assert "dmp2000" in [d["id"] for d in resp["catalog"]["printer"]]
     assert [d["id"] for d in resp["catalog"]["joystick"][0]] == ["joystick", "amx_mouse"]
     assert [d["id"] for d in resp["catalog"]["joystick"][1]] == ["joystick"]
@@ -249,3 +249,13 @@ def test_peripheral_request_is_refused(emulator, payload):
     sock, reader = emulator
     assert "error" in send(sock, reader, payload)
     assert isinstance(get_pc(sock, reader), int)
+
+
+def test_light_pen(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "lightpen"})
+    assert resp["plugged"]["expansion"] == ["lightpen"]
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "lightpen"})
+    assert dev["plugged"] is True and dev["aimX"] == -1 and "r16" in dev
+    resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "lightpen"})
+    assert resp["plugged"]["expansion"] == []

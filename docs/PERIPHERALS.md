@@ -83,6 +83,15 @@ replacing the single `Memory::expansion_` pointer.
 Granularity: 16 KB pages. Enough for PlayCity, Multiface II (0000-1FFF ROM, 2000-3FFF RAM: one page with a write
 mask), ROM boards, X-Mem. A device that decodes a smaller window will need a finer mechanism: decided when it comes.
 
+### Light pen (done)
+
+LPEN (pin 47) is wired: `ExpansionPort::PulseLpen` -> `CRTC::LightPenStrobe` (LPSTB rising edge: MA in R16 / R17,
+CRTC 1 status bit 6). `LightPen` (DK'tronics) is also an `ILightSensor` of the `Monitor`: on each microsecond the
+monitor looks at the 16 pixels the GATE ARRAY just drew at the beam position; when the point the pen is held against
+is lit above a threshold, the pen pulses LPEN. Host side: the pointer over the CPC screen is the pen (monitor point
+145 + 768 u, 25 + 272 v in SDL and Qt). PROVISIONAL P19 (no CRTC delay, one pixel, button not modelled). The old
+"lightgun" code that copied MA into R16 / R17 on every character is gone.
+
 ### Hot plug
 
 Allowed. Plugging: `PowerOn()` on the device, decode table rebuilt, the device added to the scheduler. Unplugging:

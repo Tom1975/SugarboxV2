@@ -34,6 +34,8 @@ status_speed_("0", this), status_tape_(this), status_disk_(this)
    
    setCentralWidget(&display_);
    display_.installEventFilter(this);
+   // The light pen follows the pointer without a button held
+   display_.setMouseTracking(true);
 
    clear();
 
@@ -324,7 +326,6 @@ void SugarboxApp::ReleaseMouse()
    if (!mouse_captured_) return;
    mouse_captured_ = false;
    display_.releaseMouse();
-   display_.setMouseTracking(false);
    display_.unsetCursor();
    mouse_buttons_ = 0;
    if (AmxMouse* mouse = PluggedAmxMouse()) mouse->HostButtons(0);
@@ -333,6 +334,32 @@ void SugarboxApp::ReleaseMouse()
 bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
 {
    if (watched != &display_) return QMainWindow::eventFilter(watched, event);
+
+   // Light pen : the pointer over the CPC screen is the pen held against it. The display shows the part 145, 25,
+   // 768 x 272 of the monitor lines over the whole widget (CDisplay).
+   if (emulation_ != nullptr && emulation_->GetEngine() != nullptr)
+   {
+      Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+      LightPen* pen = board->GetLightPen();
+      if (board->GetExpansionPort()->IsPlugged(pen))
+      {
+         if (event->type() == QEvent::MouseMove && !mouse_captured_)
+         {
+            const QPointF position = static_cast<QMouseEvent*>(event)->position();
+            const double u = position.x() / display_.width();
+            const double v = position.y() / display_.height();
+            if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0)
+               pen->HostAim(145 + static_cast<int>(u * 768), 25 + static_cast<int>(v * 272));
+            else
+               pen->HostAway();
+         }
+         else if (event->type() == QEvent::Leave)
+         {
+            pen->HostAway();
+         }
+      }
+   }
+
    AmxMouse* mouse = PluggedAmxMouse();
    if (mouse == nullptr)
    {

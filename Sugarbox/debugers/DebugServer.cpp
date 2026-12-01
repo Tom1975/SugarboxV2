@@ -1634,6 +1634,15 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
          resp["pagedIn"] = board->GetMultiface()->IsPagedIn();
          resp["stopPending"] = board->GetMultiface()->IsStopPending();
       }
+      else if (device == board->GetLightPen())
+      {
+         // Point of the monitor it is held against (-1 : none), and what the CRTC latched
+         resp["aimX"] = board->GetLightPen()->AimX();
+         resp["aimY"] = board->GetLightPen()->AimY();
+         CRTC* crtc = emulation_->GetEngine()->GetCRTC();
+         resp["r16"] = crtc->registers_list_[16];
+         resp["r17"] = crtc->registers_list_[17];
+      }
    }
    else if (IPrinterDevice* printer = board->FindPrinterDevice(id))
    {

@@ -473,6 +473,24 @@ namespace
 
    void SugarboxSDL::HandleMouse(const SDL_Event& event)
    {
+      // Light pen : the pointer over the CPC screen is the pen held against it
+      Motherboard* board = emulation_.GetEngine()->GetMotherboard();
+      LightPen* pen = board->GetLightPen();
+      if (board->GetExpansionPort()->IsPlugged(pen))
+      {
+         const SDL_WindowID window = SDL_GetWindowID(window_);
+         if (event.type == SDL_EVENT_MOUSE_MOTION && event.motion.windowID == window)
+         {
+            int x = 0, y = 0;
+            if (!ui_.WantsMouse() && display_.WindowToMonitor(event.motion.x, event.motion.y, x, y)) pen->HostAim(x, y);
+            else pen->HostAway();
+         }
+         else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE && event.window.windowID == window)
+         {
+            pen->HostAway();
+         }
+      }
+
       AmxMouse* mouse = PluggedAmxMouse();
       if (mouse == nullptr)
       {

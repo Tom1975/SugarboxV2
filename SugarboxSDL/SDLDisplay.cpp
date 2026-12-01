@@ -295,6 +295,11 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
          blit.destination.y = margin_top_ + (area_height - static_cast<int>(height)) / 2;
          blit.destination.w = width;
          blit.destination.h = height;
+         shown_x_ = static_cast<float>(blit.destination.x);
+         shown_y_ = static_cast<float>(blit.destination.y);
+         shown_w_ = static_cast<float>(width);
+         shown_h_ = static_cast<float>(height);
+         swapchain_width_ = static_cast<float>(swapchain_width);
          blit.load_op = SDL_GPU_LOADOP_LOAD;
          blit.filter = smooth_ ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
          SDL_BlitGPUTexture(command_buffer, &blit);
@@ -310,4 +315,21 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
       }
    }
    SDL_SubmitGPUCommandBuffer(command_buffer);
+}
+
+bool SDLDisplay::WindowToMonitor(float window_x, float window_y, int& x, int& y) const
+{
+   if (window_ == nullptr || shown_w_ <= 0.0f || shown_h_ <= 0.0f) return false;
+   int window_width = 0, window_height = 0;
+   SDL_GetWindowSize(window_, &window_width, &window_height);
+   if (window_width <= 0) return false;
+   // Window coordinates -> swapchain pixels (high DPI)
+   const float density = swapchain_width_ / static_cast<float>(window_width);
+   const float u = (window_x * density - shown_x_) / shown_w_;
+   const float v = (window_y * density - shown_y_) / shown_h_;
+   if (u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f) return false;
+   // The picture is the part kOriginX, kOriginY, kWidth x kHeight of the monitor lines
+   x = kOriginX + static_cast<int>(u * kWidth);
+   y = kOriginY + static_cast<int>(v * kHeight);
+   return true;
 }

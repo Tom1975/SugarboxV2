@@ -91,6 +91,10 @@ public:
    void SetFrameCallback(std::function<void()> callback) override { frame_callback_ = std::move(callback); }
    bool CaptureFrameRGBA(std::vector<unsigned char>& rgba, int& width, int& height) override;
 
+   // Point of the main window (SDL window coordinates) -> point of the emulated monitor (beam x, line), as the
+   // last frame was shown. False outside the CPC screen.
+   bool WindowToMonitor(float window_x, float window_y, int& x, int& y) const;
+
 protected:
    // The emulated monitor draws lines of 1024 pixels : the visible part is cropped from them, as
    // the Qt display does, and each line is shown twice (272 lines -> 544 pixels high)
@@ -134,4 +138,10 @@ protected:
    int scanline_brightness_ = 60;
    // The texture is uploaded again from the frame shown (scanlines changed while paused)
    bool upload_again_ = false;
+   // Where the last frame was drawn in the window (pixels of the swapchain), and the swapchain width
+   float shown_x_ = 0.0f;
+   float shown_y_ = 0.0f;
+   float shown_w_ = 0.0f;
+   float shown_h_ = 0.0f;
+   float swapchain_width_ = 0.0f;
 };
