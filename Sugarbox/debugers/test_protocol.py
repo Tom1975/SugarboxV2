@@ -272,3 +272,18 @@ def test_light_guns(emulator):
     send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "magnum_phaser"})
     resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 0})
     assert resp["plugged"]["joystick"] == ["joystick", None]
+
+
+def test_rom_board(emulator, tmp_path):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "rom_board"})
+    assert resp["plugged"]["expansion"] == ["rom_board"]
+    rom = tmp_path / "test.rom"
+    rom.write_bytes(bytes([1, 1, 0, 0, 0x09, 0xC0, 0xC9, 0, 0, ord("T"), ord("S"), ord("T") | 0x80, 0]))
+    assert send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 4, "path": str(rom)}).get("status") == "ok"
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "rom_board"})
+    assert dev["sockets"] == [{"socket": 4, "file": str(rom), "name": "TST"}]
+    assert "error" in send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 16, "path": ""})
+    assert "error" in send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 1, "path": "/nonexistent.rom"})
+    assert send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 4, "path": ""}).get("status") == "ok"
+    send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "rom_board"})

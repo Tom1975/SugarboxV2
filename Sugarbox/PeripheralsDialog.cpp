@@ -12,6 +12,7 @@ namespace
    {
       if (id == "playcity") return "2 x YMZ294, Z84C30 CTC (#F880-#F98x)";
       if (id == "multiface2") return "8 KB ROM, 8 KB RAM, STOP button";
+      if (id == "rom_board") return "16 sockets of upper ROMs, selected by #DFxx (ROMDIS)";
       if (id == "lightpen") return "LPEN -> CRTC R16 / R17 ; click on the CPC screen to press the pen (hold to draw)";
       if (id == "magnum_phaser") return "Light gun : LPEN -> CRTC R16 / R17 while the trigger (click) is held";
       return QString();
@@ -92,6 +93,30 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    multiface->addStretch();
    expansion_layout->addLayout(multiface, 2, 0, 1, 3);
    layout->addWidget(expansion);
+
+   // ROM board sockets
+   rom_board_ = new QGroupBox("ROM board sockets", this);
+   QVBoxLayout* rom_layout = new QVBoxLayout(rom_board_);
+   rom_layout->addWidget(new QLabel("A filled socket takes the place of the ROM of the CPC with that number (reset to run its init)."));
+   sockets_ = new QTableWidget(RomBoard::kNbSockets, 3);
+   sockets_->setHorizontalHeaderLabels({ "#", "ROM", "File" });
+   sockets_->verticalHeader()->setVisible(false);
+   sockets_->setSelectionBehavior(QAbstractItemView::SelectRows);
+   sockets_->setSelectionMode(QAbstractItemView::SingleSelection);
+   sockets_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+   sockets_->horizontalHeader()->setStretchLastSection(true);
+   connect(sockets_, &QTableWidget::cellDoubleClicked, this, [this]() { LoadRomSocket(); });
+   rom_layout->addWidget(sockets_);
+   QHBoxLayout* rom_buttons = new QHBoxLayout();
+   QPushButton* load_rom = new QPushButton("Load...");
+   QPushButton* empty_rom = new QPushButton("Empty");
+   connect(load_rom, &QPushButton::clicked, this, [this]() { LoadRomSocket(); });
+   connect(empty_rom, &QPushButton::clicked, this, [this]() { EmptyRomSocket(); });
+   rom_buttons->addWidget(load_rom);
+   rom_buttons->addWidget(empty_rom);
+   rom_buttons->addStretch();
+   rom_layout->addLayout(rom_buttons);
+   layout->addWidget(rom_board_);
 
    // Printer port
    QGroupBox* printer = new QGroupBox("Printer port", this);
@@ -200,6 +225,7 @@ void PeripheralsDialog::Refresh()
    if (emulation_ == nullptr) return;
    refreshing_ = true;
    RefreshExpansion();
+   RefreshRomBoard();
    RefreshPrinter();
    RefreshJoystick();
    refreshing_ = false;
@@ -279,6 +305,61 @@ void PeripheralsDialog::SetChain(const std::vector<std::string>& chain)
    message_->clear();
    // The lists are rebuilt from the machine
    chain_->clear();
+   Refresh();
+}
+
+///////////////////////////////////////////////////
+// ROM board
+
+void PeripheralsDialog::RefreshRomBoard()
+{
+   RomBoard* roms = Board()->GetRomBoard();
+   const bool plugged = Board()->GetExpansionPort()->IsPlugged(roms);
+   rom_board_->setVisible(plugged);
+   if (!plugged) return;
+   for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
+   {
+      const QString number = QString::number(socket) + (roms->Latch() == socket ? " *" : "");
+      const QString name = roms->IsFilled(socket) ? QString::fromStdString(roms->RomName(socket).empty() ? "(no name)" : roms->RomName(socket)) : "empty";
+      const QString file = QString::fromStdString(std::filesystem::u8path(roms->Source(socket)).filename().u8string());
+      const QString texts[3] = { number, name, file };
+      for (int column = 0; column < 3; column++)
+      {
+         QTableWidgetItem* item = sockets_->item(socket, column);
+         if (item == nullptr)
+         {
+            item = new QTableWidgetItem();
+            sockets_->setItem(socket, column, item);
+         }
+         if (item->text() != texts[column]) item->setText(texts[column]);
+      }
+      sockets_->item(socket, 2)->setToolTip(QString::fromStdString(roms->Source(socket)));
+   }
+}
+
+void PeripheralsDialog::LoadRomSocket()
+{
+   const int socket = sockets_->currentRow();
+   if (socket < 0) return;
+   const QString path = QFileDialog::getOpenFileName(this, QString("ROM for the socket %1").arg(socket), QString(), "ROM (*.rom *.bin);;All files (*)");
+   if (path.isEmpty()) return;
+   bool loaded = false;
+   {
+      const Emulation::CommandLock lock(emulation_);
+      loaded = emulation_->GetEngine()->LoadRomBoardSocket(socket, path.toUtf8().toStdString());
+   }
+   message_->setText(loaded ? QString() : "Could not read " + path);
+   Refresh();
+}
+
+void PeripheralsDialog::EmptyRomSocket()
+{
+   const int socket = sockets_->currentRow();
+   if (socket < 0) return;
+   {
+      const Emulation::CommandLock lock(emulation_);
+      emulation_->GetEngine()->LoadRomBoardSocket(socket, "");
+   }
    Refresh();
 }
 
@@ -407,6 +488,8 @@ void PeripheralsDialog::KeepAsDefault()
    settings->SetJoystickDevice(0, board->GetJoystickDeviceId(0));
    settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
    settings->SetDmp2000AutoLineFeed(board->GetDmp2000()->AutoLineFeed());
+   for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
+      settings->SetRomBoardSocket(socket, board->GetRomBoard()->Source(socket));
    message_->setText(settings->Save() ? "Saved in the machine settings." : "The machine settings could not be saved.");
 }
 

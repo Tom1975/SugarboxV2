@@ -35,6 +35,7 @@ public:
 
 protected:
    void DrawExpansion();
+   void DrawRomBoard();
    void DrawPrinter();
    void DrawJoystick();
    void DrawDefaults();
@@ -44,13 +45,15 @@ protected:
    void SetJoystick(int common, const std::string& id);
 
    // Save dialogs (DMP 2000 output) : the callback may come from another thread, the file is written on the main one
-   enum class Output { Text, Pdf };
+   enum class Output { Text, Pdf, RomSocket };
    struct DialogRequest
    {
       PeripheralsWindow* window;
       Output output;
+      int socket;
    };
    void SaveOutput(Output output);
+   void LoadRomSocket(int socket);
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResults();
 
@@ -61,5 +64,11 @@ protected:
    std::string message_;
 
    std::mutex results_mutex_;
-   std::vector<std::pair<Output, std::string>> results_;
+   struct DialogResult
+   {
+      Output output;
+      int socket;
+      std::string path;
+   };
+   std::vector<DialogResult> results_;
 };

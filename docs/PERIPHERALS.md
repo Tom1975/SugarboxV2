@@ -102,6 +102,14 @@ on COM1, clocked: the light switch stays closed about one line (64 us) after the
 LPEN while the trigger is held. PROVISIONAL P20. Host side: a gun always looks at the screen (crosshair), the click
 is the trigger. Trojan Light Phazer (Plus AUX socket) not modelled.
 
+### ROM board (done)
+
+`RomBoard` (expansion, 16 sockets): latch on every OUT with A13 = 0, ROMDIS on #C000-#FFFF while the upper ROM is
+enabled and the latched number is a filled socket (8 bits compared, PROVISIONAL P21). Sockets in the machine settings
+(`[rom_board] Socket_0` .. `Socket_15`, relative to the ROM directory or absolute), loaded by
+`EmulatorEngine::LoadRomBoardSocket`; the state keeps the latch. UI: socket table (load, empty), name from the ROM
+header; DebugServer `getDevice rom_board`, `setRomBoardSocket {socket, path}`.
+
 ### Hot plug
 
 Allowed. Plugging: `PowerOn()` on the device, decode table rebuilt, the device added to the scheduler. Unplugging:

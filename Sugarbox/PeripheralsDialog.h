@@ -32,6 +32,9 @@ private:
    void RefreshExpansion();
    void RefreshPrinter();
    void RefreshJoystick();
+   void RefreshRomBoard();
+   void LoadRomSocket();
+   void EmptyRomSocket();
 
    void SetChain(const std::vector<std::string>& chain);
    void ChainReordered();
@@ -54,6 +57,8 @@ private:
    QListWidget* catalog_ = nullptr;
    QLabel* multiface_state_ = nullptr;
    QPushButton* multiface_stop_ = nullptr;
+   QGroupBox* rom_board_ = nullptr;
+   QTableWidget* sockets_ = nullptr;
 
    // Printer port
    QComboBox* printer_ = nullptr;

@@ -920,6 +920,24 @@ void DebugServer::HandleCommand(nlohmann::json& request)
    {
       HandleUnplugDevice(request);
    }
+   else if (cmd == "setRomBoardSocket")
+   {
+      // A ROM file in a socket of the ROM board (relative to the ROM directory, or absolute) ; "" empties it
+      auto socket_it = request.find("socket");
+      auto path_it = request.find("path");
+      if (socket_it == request.end() || !socket_it->is_number_integer() || path_it == request.end() || !path_it->is_string()
+         || socket_it->get<int>() < 0 || socket_it->get<int>() >= RomBoard::kNbSockets)
+      {
+         SendResponse({ {"error", "expected a socket (0-15) and a path"} });
+         return;
+      }
+      if (!emulation_->GetEngine()->LoadRomBoardSocket(socket_it->get<int>(), path_it->get<std::string>()))
+      {
+         SendResponse({ {"error", "cannot read the ROM file"} });
+         return;
+      }
+      SendResponse({ {"status", "ok"} });
+   }
    else if (cmd == "multifaceStop")
    {
       Motherboard* board = emulation_->GetEngine()->GetMotherboard();
@@ -1633,6 +1651,18 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
       {
          resp["pagedIn"] = board->GetMultiface()->IsPagedIn();
          resp["stopPending"] = board->GetMultiface()->IsStopPending();
+      }
+      else if (device == board->GetRomBoard())
+      {
+         RomBoard* roms = board->GetRomBoard();
+         resp["latch"] = roms->Latch();
+         json sockets = json::array();
+         for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
+         {
+            if (!roms->IsFilled(socket)) continue;
+            sockets.push_back({ {"socket", socket}, {"file", roms->Source(socket)}, {"name", roms->RomName(socket)} });
+         }
+         resp["sockets"] = sockets;
       }
       else if (device == board->GetMagnumPhaser())
       {

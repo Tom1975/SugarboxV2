@@ -19,6 +19,7 @@ namespace
 
    const SDL_DialogFileFilter kTextFilters[] = { { "Text", "txt" }, { "All files", "*" } };
    const SDL_DialogFileFilter kPdfFilters[] = { { "PDF", "pdf" }, { "All files", "*" } };
+   const SDL_DialogFileFilter kRomFilters[] = { { "ROM", "rom;bin" }, { "All files", "*" } };
 
    // A system window of its own, even over the main one
    void SeparateWindow()
@@ -45,6 +46,7 @@ namespace
    {
       if (id == "playcity") return "2 x YMZ294, Z84C30 CTC (#F880-#F98x)";
       if (id == "multiface2") return "8 KB ROM, 8 KB RAM, STOP button";
+      if (id == "rom_board") return "16 sockets of upper ROMs, selected by #DFxx (ROMDIS)";
       if (id == "lightpen") return "LPEN -> CRTC R16 / R17 ; click on the CPC screen to press the pen (hold to draw)";
       if (id == "magnum_phaser") return "Light gun : LPEN -> CRTC R16 / R17 while the trigger (click) is held";
       return "";
@@ -219,6 +221,60 @@ void PeripheralsWindow::DrawExpansion()
    }
 
    if (changed) SetChain(new_chain);
+
+   if (board->GetExpansionPort()->IsPlugged(board->GetRomBoard())) DrawRomBoard();
+}
+
+void PeripheralsWindow::DrawRomBoard()
+{
+   RomBoard* roms = emulation_->GetEngine()->GetMotherboard()->GetRomBoard();
+   if (!ImGui::TreeNodeEx("ROM board sockets", ImGuiTreeNodeFlags_DefaultOpen)) return;
+   ImGui::TextDisabled("A filled socket takes the place of the ROM of the CPC with that number (reset to run its init).");
+   const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
+   if (ImGui::BeginTable("##sockets", 4, flags))
+   {
+      ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed);
+      ImGui::TableSetupColumn("ROM");
+      ImGui::TableSetupColumn("File");
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+      ImGui::TableHeadersRow();
+      for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
+      {
+         ImGui::PushID(socket);
+         ImGui::TableNextRow();
+         ImGui::TableNextColumn();
+         if (roms->Latch() == socket) ImGui::TextColored(kLedOn, "%d", socket);
+         else ImGui::Text("%d", socket);
+         ImGui::TableNextColumn();
+         if (roms->IsFilled(socket))
+         {
+            const std::string name = roms->RomName(socket);
+            ImGui::TextUnformatted(name.empty() ? "(no name)" : name.c_str());
+         }
+         else
+         {
+            ImGui::TextDisabled("empty");
+         }
+         ImGui::TableNextColumn();
+         const std::string file = std::filesystem::u8path(roms->Source(socket)).filename().u8string();
+         ImGui::TextUnformatted(file.c_str());
+         if (!file.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", roms->Source(socket).c_str());
+         ImGui::TableNextColumn();
+         if (ImGui::SmallButton("Load...")) LoadRomSocket(socket);
+         if (roms->IsFilled(socket))
+         {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Empty"))
+            {
+               const Emulation::CommandLock lock(emulation_);
+               emulation_->GetEngine()->LoadRomBoardSocket(socket, "");
+            }
+         }
+         ImGui::PopID();
+      }
+      ImGui::EndTable();
+   }
+   ImGui::TreePop();
 }
 
 ///////////////////////////////////////////////////
@@ -343,6 +399,8 @@ void PeripheralsWindow::DrawDefaults()
       settings->SetJoystickDevice(0, board->GetJoystickDeviceId(0));
       settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
       settings->SetDmp2000AutoLineFeed(board->GetDmp2000()->AutoLineFeed());
+      for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
+         settings->SetRomBoardSocket(socket, board->GetRomBoard()->Source(socket));
       message_ = settings->Save() ? "Saved in the machine settings." : "The machine settings could not be saved.";
    }
    ImGui::SameLine();
@@ -385,11 +443,18 @@ void PeripheralsWindow::SetJoystick(int common, const std::string& id)
 void PeripheralsWindow::SaveOutput(Output output)
 {
    // Freed by the callback, which is always called (once)
-   auto* request = new DialogRequest{ this, output };
+   auto* request = new DialogRequest{ this, output, 0 };
    if (output == Output::Text)
       SDL_ShowSaveFileDialog(DialogCallback, request, window_, kTextFilters, 2, nullptr);
    else
       SDL_ShowSaveFileDialog(DialogCallback, request, window_, kPdfFilters, 2, nullptr);
+}
+
+void PeripheralsWindow::LoadRomSocket(int socket)
+{
+   // Freed by the callback, which is always called (once)
+   auto* request = new DialogRequest{ this, Output::RomSocket, socket };
+   SDL_ShowOpenFileDialog(DialogCallback, request, window_, kRomFilters, 2, nullptr, false);
 }
 
 void SDLCALL PeripheralsWindow::DialogCallback(void* userdata, const char* const* filelist, int /*filter*/)
@@ -402,22 +467,33 @@ void SDLCALL PeripheralsWindow::DialogCallback(void* userdata, const char* const
    else if (filelist[0] != nullptr)
    {
       std::lock_guard<std::mutex> lock(request->window->results_mutex_);
-      request->window->results_.emplace_back(request->output, filelist[0]);
+      request->window->results_.push_back({ request->output, request->socket, filelist[0] });
    }
    delete request;
 }
 
 void PeripheralsWindow::HandleDialogResults()
 {
-   std::vector<std::pair<Output, std::string>> results;
+   std::vector<DialogResult> results;
    {
       std::lock_guard<std::mutex> lock(results_mutex_);
       results.swap(results_);
    }
    for (const auto& result : results)
    {
-      std::string path = result.second;
-      const char* extension = (result.first == Output::Pdf) ? ".pdf" : ".txt";
+      std::string path = result.path;
+      if (result.output == Output::RomSocket)
+      {
+         bool loaded = false;
+         {
+            const Emulation::CommandLock lock(emulation_);
+            loaded = emulation_->GetEngine()->LoadRomBoardSocket(result.socket, path);
+         }
+         message_ = loaded ? "" : "Could not read " + path;
+         continue;
+      }
+
+      const char* extension = (result.output == Output::Pdf) ? ".pdf" : ".txt";
       if (path.find('.', path.find_last_of("/\\") == std::string::npos ? 0 : path.find_last_of("/\\")) == std::string::npos)
          path += extension;
 
@@ -425,7 +501,7 @@ void PeripheralsWindow::HandleDialogResults()
       {
          const Emulation::CommandLock lock(emulation_);
          Dmp2000* dmp = emulation_->GetEngine()->GetMotherboard()->GetDmp2000();
-         content = (result.first == Output::Pdf) ? dmp->Pdf() : dmp->Text();
+         content = (result.output == Output::Pdf) ? dmp->Pdf() : dmp->Text();
       }
       std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
       file.write(content.data(), static_cast<std::streamsize>(content.size()));
