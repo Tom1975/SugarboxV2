@@ -189,6 +189,8 @@ def test_list_devices_gives_the_default_connectors(emulator):
     assert plugged["expansion"] == []
     assert plugged["printer"] == "idle_printer"
     assert plugged["joystick"] == ["joystick", None]
+    assert plugged["aux"] is None
+    assert [d["id"] for d in resp["catalog"]["aux"]] == ["trojan_phazer"]
     ids = [d["id"] for d in resp["catalog"]["expansion"]]
     assert "playcity" in ids and "multiface2" in ids and "lightpen" in ids
     assert "dmp2000" in [d["id"] for d in resp["catalog"]["printer"]]
@@ -287,3 +289,18 @@ def test_rom_board(emulator, tmp_path):
     assert "error" in send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 1, "path": "/nonexistent.rom"})
     assert send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 4, "path": ""}).get("status") == "ok"
     send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "rom_board"})
+
+
+def test_aux_socket_needs_a_plus(emulator):
+    sock, reader = emulator
+    plus = send(sock, reader, {"cmd": "listDevices"}).get("auxPresent")
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "aux", "id": "trojan_phazer"})
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "trojan_phazer"})
+    assert dev["socketPresent"] is bool(plus)
+    if plus:
+        assert resp["plugged"]["aux"] == "trojan_phazer" and dev["plugged"] is True
+        resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "aux"})
+        assert resp["plugged"]["aux"] is None
+    else:
+        assert "error" in resp, "no AUX socket on this machine"
+        assert dev["plugged"] is False

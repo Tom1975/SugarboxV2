@@ -33,6 +33,7 @@ private:
    void RefreshPrinter();
    void RefreshJoystick();
    void RefreshRomBoard();
+   void RefreshAux();
    void LoadRomSocket();
    void EmptyRomSocket();
 
@@ -75,6 +76,10 @@ private:
    // Joystick port
    QComboBox* joystick_[2] = {};
    QLabel* switches_[2] = {};
+
+   // AUX socket (Plus)
+   QGroupBox* aux_group_ = nullptr;
+   QComboBox* aux_ = nullptr;
 
    QLabel* message_ = nullptr;
 };

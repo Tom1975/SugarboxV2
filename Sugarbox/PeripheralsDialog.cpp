@@ -187,8 +187,25 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
       joystick_layout->addWidget(switches_[common], common, 2);
    }
    joystick_layout->addWidget(new QLabel("AMX Mouse : click on the CPC screen to hand the mouse over, Ctrl+Alt to take it back."), 2, 0, 1, 3);
+   // AUX socket (CPC Plus / GX4000)
+   aux_group_ = new QGroupBox("AUX socket (Plus)", this);
+   QHBoxLayout* aux_layout = new QHBoxLayout(aux_group_);
+   aux_ = new QComboBox();
+   connect(aux_, QOverload<int>::of(&QComboBox::activated), this, [this](int index)
+   {
+      const std::string id = aux_->itemData(index).toString().toStdString();
+      {
+         const Emulation::CommandLock lock(emulation_);
+         Board()->SetAuxDevice(id);
+      }
+      message_->clear();
+      Refresh();
+   });
+   aux_layout->addWidget(aux_, 1);
+   aux_layout->addWidget(new QLabel("Trojan Light Phazer : aim with the pointer, click to shoot"));
    joystick_[1]->setToolTip("As on the real CPC, the second joystick types the keys 6, 5, R, T, G, F, B and V");
    layout->addWidget(joystick);
+   layout->addWidget(aux_group_);
 
    // Default of the machine
    QHBoxLayout* defaults = new QHBoxLayout();
@@ -228,6 +245,7 @@ void PeripheralsDialog::Refresh()
    RefreshRomBoard();
    RefreshPrinter();
    RefreshJoystick();
+   RefreshAux();
    refreshing_ = false;
 }
 
@@ -464,6 +482,20 @@ void PeripheralsDialog::RefreshJoystick()
    }
 }
 
+void PeripheralsDialog::RefreshAux()
+{
+   aux_group_->setEnabled(emulation_->GetEngine()->IsPLUS());
+   const std::vector<IAuxDevice*> catalog = Board()->AuxCatalog();
+   if (aux_->count() != static_cast<int>(catalog.size()) + 1)
+   {
+      aux_->clear();
+      aux_->addItem("Nothing plugged", QString());
+      for (IAuxDevice* device : catalog)
+         aux_->addItem(device->Name(), QString(device->Id()));
+   }
+   aux_->setCurrentIndex(std::max(0, aux_->findData(QString::fromStdString(Board()->GetAuxDeviceId()))));
+}
+
 void PeripheralsDialog::SetJoystick(int common, int index)
 {
    const std::string id = joystick_[common]->itemData(index).toString().toStdString();
@@ -487,6 +519,7 @@ void PeripheralsDialog::KeepAsDefault()
    settings->SetPrinterDevice(board->GetPrinterDeviceId());
    settings->SetJoystickDevice(0, board->GetJoystickDeviceId(0));
    settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
+   settings->SetAuxDevice(board->GetAuxDeviceId());
    settings->SetDmp2000AutoLineFeed(board->GetDmp2000()->AutoLineFeed());
    for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
       settings->SetRomBoardSocket(socket, board->GetRomBoard()->Source(socket));

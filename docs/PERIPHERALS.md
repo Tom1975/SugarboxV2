@@ -100,7 +100,12 @@ AMX Mouse capture. PROVISIONAL P19 (no CRTC delay, one pixel, button not modelle
 West Phaser (light on Up, trigger on Fire 1) and Gunstick (light on Down, trigger on Fire 2) are `JoystickLightGun`
 on COM1, clocked: the light switch stays closed about one line (64 us) after the beam. Magnum Phaser (expansion):
 LPEN while the trigger is held. PROVISIONAL P20. Host side: a gun always looks at the screen (crosshair), the click
-is the trigger. Trojan Light Phazer (Plus AUX socket) not modelled.
+is the trigger.
+
+AUX socket of the CPC Plus / GX4000 (`AuxPort`, present on the Plus only): pin 3 LPEN (the same signal as the
+expansion connector), pins 4 / 5 Fire 2 / Fire 1 in parallel with the first joystick (row 9, through
+`JoystickPort::Switches`), pin 2 "joystick 1" in doubt. Trojan Light Phazer: light on LPEN (not gated), trigger on
+Fire 2. Settings `[Peripherals] Aux=trojan_phazer`, PERI connector 3, DebugServer connector `aux`.
 
 ### ROM board (done)
 

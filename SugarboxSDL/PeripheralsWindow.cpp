@@ -109,6 +109,7 @@ void PeripheralsWindow::Draw()
    DrawExpansion();
    DrawPrinter();
    DrawJoystick();
+   DrawAux();
    DrawDefaults();
 
    if (!message_.empty())
@@ -383,6 +384,34 @@ void PeripheralsWindow::DrawJoystick()
 }
 
 ///////////////////////////////////////////////////
+// AUX socket (CPC Plus / GX4000)
+
+void PeripheralsWindow::DrawAux()
+{
+   EmulatorEngine* engine = emulation_->GetEngine();
+   Motherboard* board = engine->GetMotherboard();
+   ImGui::SeparatorText("AUX socket (Plus)");
+   if (!engine->IsPLUS())
+   {
+      ImGui::TextDisabled("Only on the CPC Plus and the GX4000.");
+      return;
+   }
+   IAuxDevice* plugged = board->GetAuxPort()->Device();
+   ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
+   if (ImGui::BeginCombo("##aux", plugged != nullptr ? plugged->Name() : "Nothing plugged"))
+   {
+      if (ImGui::Selectable("Nothing plugged", plugged == nullptr)) SetAux("");
+      for (IAuxDevice* device : board->AuxCatalog())
+      {
+         if (ImGui::Selectable(device->Name(), device == plugged)) SetAux(device->Id());
+      }
+      ImGui::EndCombo();
+   }
+   if (plugged == board->GetTrojanPhazer())
+      ImGui::TextDisabled("Light on LPEN, trigger on Fire 2 : aim with the pointer, click to shoot.");
+}
+
+///////////////////////////////////////////////////
 // Default of the machine
 
 void PeripheralsWindow::DrawDefaults()
@@ -398,6 +427,7 @@ void PeripheralsWindow::DrawDefaults()
       settings->SetPrinterDevice(board->GetPrinterDeviceId());
       settings->SetJoystickDevice(0, board->GetJoystickDeviceId(0));
       settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
+      settings->SetAuxDevice(board->GetAuxDeviceId());
       settings->SetDmp2000AutoLineFeed(board->GetDmp2000()->AutoLineFeed());
       for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
          settings->SetRomBoardSocket(socket, board->GetRomBoard()->Source(socket));
@@ -427,6 +457,13 @@ void PeripheralsWindow::SetPrinter(const std::string& id)
 {
    const Emulation::CommandLock lock(emulation_);
    emulation_->GetEngine()->GetMotherboard()->SetPrinterDevice(id);
+   message_.clear();
+}
+
+void PeripheralsWindow::SetAux(const std::string& id)
+{
+   const Emulation::CommandLock lock(emulation_);
+   emulation_->GetEngine()->GetMotherboard()->SetAuxDevice(id);
    message_.clear();
 }
 

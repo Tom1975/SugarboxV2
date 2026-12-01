@@ -1582,6 +1582,7 @@ namespace
 const char* kConnectorExpansion = "expansion";
 const char* kConnectorPrinter = "printer";
 const char* kConnectorJoystick = "joystick";
+const char* kConnectorAux = "aux";
 
 std::string StringField(const nlohmann::json& request, const char* key)
 {
@@ -1604,6 +1605,8 @@ nlohmann::json DebugServer::DescribePeripherals()
       joysticks.push_back(id.empty() ? json(nullptr) : json(id));
    }
    plugged[kConnectorJoystick] = joysticks;
+   const std::string aux = board->GetAuxDeviceId();
+   plugged[kConnectorAux] = aux.empty() ? json(nullptr) : json(aux);
 
    json catalog;
    json expansion = json::array();
@@ -1624,8 +1627,12 @@ nlohmann::json DebugServer::DescribePeripherals()
       joystick_catalog.push_back(devices);
    }
    catalog[kConnectorJoystick] = joystick_catalog;
+   json aux_catalog = json::array();
+   for (IAuxDevice* device : board->AuxCatalog())
+      aux_catalog.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+   catalog[kConnectorAux] = aux_catalog;
 
-   return { {"plugged", plugged}, {"catalog", catalog} };
+   return { {"plugged", plugged}, {"catalog", catalog}, {"auxPresent", emulation_->GetEngine()->IsPLUS()} };
 }
 
 void DebugServer::HandleListDevices()
@@ -1700,6 +1707,18 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
          resp["dac"] = board->GetDigiblaster()->Dac();
       }
    }
+   else if (IAuxDevice* aux_device = board->FindAuxDevice(id))
+   {
+      resp["name"] = aux_device->Name();
+      resp["connector"] = kConnectorAux;
+      resp["plugged"] = (board->GetAuxPort()->Device() == aux_device);
+      resp["socketPresent"] = board->GetAuxPort()->IsPresent();
+      if (aux_device == board->GetTrojanPhazer())
+      {
+         resp["aimX"] = board->GetTrojanPhazer()->AimX();
+         resp["aimY"] = board->GetTrojanPhazer()->AimY();
+      }
+   }
    else if (board->FindJoystickDevice(id, 0) != nullptr || board->FindJoystickDevice(id, 1) != nullptr)
    {
       IJoystickDevice* named = board->FindJoystickDevice(id, 0) != nullptr ? board->FindJoystickDevice(id, 0)
@@ -1769,6 +1788,11 @@ void DebugServer::HandlePlugDevice(const nlohmann::json& request)
       ok = (common == 0 || common == 1) && board->FindJoystickDevice(id, common) != nullptr
          && board->SetJoystickDevice(common, id);
    }
+   else if (connector == kConnectorAux)
+   {
+      // False on a machine without the socket (not a Plus)
+      ok = board->FindAuxDevice(id) != nullptr && board->SetAuxDevice(id);
+   }
 
    if (!ok)
    {
@@ -1806,6 +1830,10 @@ void DebugServer::HandleUnplugDevice(const nlohmann::json& request)
       auto it = request.find("common");
       const int common = (it != request.end() && it->is_number_integer()) ? it->get<int>() : 0;
       ok = (common == 0 || common == 1) && board->SetJoystickDevice(common, "");
+   }
+   else if (connector == kConnectorAux)
+   {
+      ok = board->SetAuxDevice("");
    }
 
    if (!ok)

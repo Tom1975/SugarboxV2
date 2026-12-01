@@ -38,11 +38,13 @@ protected:
    void DrawRomBoard();
    void DrawPrinter();
    void DrawJoystick();
+   void DrawAux();
    void DrawDefaults();
 
    void SetChain(const std::vector<std::string>& chain);
    void SetPrinter(const std::string& id);
    void SetJoystick(int common, const std::string& id);
+   void SetAux(const std::string& id);
 
    // Save dialogs (DMP 2000 output) : the callback may come from another thread, the file is written on the main one
    enum class Output { Text, Pdf, RomSocket };
