@@ -18,6 +18,7 @@
 #include "DebugDialog.h"
 #include "MemoryDialog.h"
 #include "CRTCDialog.h"
+#include "PeripheralsDialog.h"
 #include "ConfigurationManager.h"
 #include "MultiLanguage.h"
 #include "Functions.h"
@@ -89,6 +90,8 @@ public:
    virtual void OpenDebugger();
    virtual void OpenMemory(int memory_index);
    virtual void OpenCrtc();
+   virtual void OpenPeripherals();
+   bool MultifacePlugged();
 
    // INotifier
    virtual void DiskLoaded();
@@ -218,6 +221,7 @@ protected:
    DebugDialog debug_;
    MemoryDialog memory_[4];
    CRTCDialog crtc_debug_;
+   PeripheralsDialog peripherals_;
 
    // Pending DnD files (processed after dropEvent returns)
    QList<QUrl> pending_drop_urls_;

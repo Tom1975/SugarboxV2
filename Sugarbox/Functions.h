@@ -93,6 +93,9 @@ public:
       FN_DEBUG_MEMORY_3,
       FN_DEBUG_MEMORY_4,
       FN_DEBUG_CRTC,
+      // PERIPHERALS
+      FN_PERIPHERALS,
+      FN_MULTIFACE_STOP,
    }FunctionType;
 
    // Get all action
