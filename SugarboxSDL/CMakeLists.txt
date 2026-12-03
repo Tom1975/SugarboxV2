@@ -60,6 +60,8 @@ set(SRCS
    AppSettings.h
    DebuggerWindows.cpp
    DebuggerWindows.h
+   PeripheralsWindow.cpp
+   PeripheralsWindow.h
    GamepadInput.cpp
    GamepadInput.h
    KeyboardMap.cpp

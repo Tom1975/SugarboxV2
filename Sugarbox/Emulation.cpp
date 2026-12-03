@@ -20,6 +20,7 @@ Emulation::Emulation(INotifier* notifier) :
    debug_action_(DBG_NONE),
    notifier_(notifier),
    motherboard_(nullptr), 
+   emulator_engine_(nullptr),
    sna_handler_(nullptr),
    running_thread_(false),
    pause_(false),

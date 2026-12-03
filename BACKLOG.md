@@ -58,65 +58,47 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 ### Expansions
 
-- [ ] Multiface and HackIt: bring them back (their ROMs are kept).
+- [ ] HackIt (Siren Software, "Le Hacker" V7, ROM kept in CPCCore): hardware to clarify before modelling it. The
+  ROM is a 16 KB foreground upper ROM with no NMI handler (text at #0066, no RETN, no port of its own); CPCWiki
+  describes a sideways ROM, an enable switch and a reset button, while a red NMI button is remembered. Needs the
+  manual, a photo of the board or the board itself. *(information)* Also: `HackItV7.rom` is a text copy of the
+  C array, not the binary image.
 
 ## 2. Peripherals
 
-Today no expansion is connected: the code that plugged PlayCity and the Multiface II into `Sig` is commented out
-(`Motherboard::UpdateExternalDevices`, `Machine.cpp`), so neither answers on the bus.
+Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 ### Generic system (CPCCore)
 
-- [ ] Model the **expansion connector** (50 pins), not a list of callbacks. Signals to the cards: A0-A15, D0-D7,
-  /IORQ, /MREQ, /RD, /WR, /M1, /RFSH, /RESET, 4 MHz clock, CURSOR. Signals from the cards: ROMDIS, RAMDIS, /INT,
-  /NMI, /WAIT, LPEN, SOUND, data bus drive on reads. Cards are **daisy-chained**, order matters; several cards
-  driving the bus resolve like the internal chips in `Sig.cpp`.
-- [ ] Same model for the **printer port** and the **joystick port**. The joystick port gets a "standard joystick"
-  device by default (COM pin and keyboard matrix lines as on the real machine); AMX mouse, light guns or a two-button
-  joystick replace it.
-- [ ] `IExpansionDevice` replaces `IExpansion`: description (id, name, category, compatible machines 464/6128/Plus,
-  decoded I/O ranges, settings), bus cycle hooks (I/O write/read, memory read with ROMDIS/RAMDIS, memory write, M1,
-  interrupt acknowledge), `Reset` (RESET pin), `PowerOn`, own block in `MachineState`.
-- [ ] Device registry: devices register by id; the machine configuration lists the chain in order with each device's
-  settings (ROM file, switches, SD folder...).
-- [ ] **Hot plug** allowed (no reset needed); the device starts from its power-on state.
-- [ ] Host interfaces for what leaves the machine: sound (one more `SoundMixer` channel), pointer (mouse, light gun,
-  light pen) in CPC screen coordinates and tied to the beam position for LPEN, storage (SD card, USB key), serial
-  line, printer output.
-- [ ] Host input mapping stays outside the core: a real gamepad (SDL `GamepadInput`), the PC keyboard or the mouse
-  feed whatever device is plugged into the joystick port.
-- [ ] Performance: decode table built when a device is plugged; a machine without expansion keeps today's fast path.
-- [ ] Debug: each device describes its state; one generic DebugServer request (`getDevice`) feeds one generic panel
-  in VS Code and in the application.
+- [ ] Expansion connector, not modelled yet: /WAIT on memory cycles and the fetch (I/O cycles only), /RFSH,
+  /BUSRQ, memory write and every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory
+  windows finer than 16 KB.
+- [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
+- [ ] Device description: compatible machines (464 / 6128 / Plus), category, settings declared by the device
+  (ROM file, switches, SD folder...) and read / written generically by the machine settings.
+- [ ] Host interfaces still to define: storage (SD card, USB key), serial line.
+- [ ] Saved states: the DMP 2000 page in progress.
+- [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
 
-### Peripheral UI (SDL first, Qt too)
+### Peripheral UI (SDL and Qt)
 
-- [ ] SDL: a **detachable** "Peripherals" window (Dear ImGui docking / multi-viewports). Qt: the same view.
 - [ ] "Back of the CPC" view: drawing of the rear of the selected machine (464, 6128, Plus) with its connectors
   (expansion, printer, joystick, tape, drive B); plugged devices shown as a chain.
-- [ ] Catalogue of devices as cards, by category (sound, storage, memory, input, communication): our own
-  illustration, short description, compatibility; drag and drop onto a connector.
+- [ ] Catalogue by category (sound, storage, memory, input, communication), our own illustration, compatibility.
 - [ ] Warnings: two devices decoding the same addresses, device not available on the selected machine.
 - [ ] Device settings generated from the settings each device declares (no hand-written dialog per device).
-- [ ] Status bar feedback: activity LEDs (SD access, sound), clickable Multiface STOP button, light gun crosshair.
+- [ ] Status bar: activity LEDs of the next devices (SD access, sound), light gun crosshair.
 - [ ] Profiles ("Demos: PlayCity + Digiblaster"), possibly associated with a medium (a DSK asks for a device).
-
-### Pilot devices (validate the system)
-
-- [ ] **PlayCity** (expansion port): I/O, sound, CURSOR, interrupts. Code exists, to reconnect.
-- [ ] **Multiface II** (expansion port): NMI, ROM/RAM override, STOP button. Code exists, to reconnect.
-- [ ] **Digiblaster** (printer port): 8-bit DAC.
-- [ ] **Printer**, e.g. Amstrad DMP 2000 (printer port): output as **text** (content) or **PDF** (rendering, dot
-  matrix look), user's choice.
 
 ### Other devices (candidates, to sort)
 
 - Sound: Amstrad SSA-1 and DK'tronics speech synthesisers (SP0256), AmDrum, MIDI interfaces.
 - Storage / modern: M4 Board (SD, Wi-Fi, ROMs), Albireo (USB, CH376), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
   Dobbertin HD20, 3.5" drive as drive B.
-- Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM/ROM boards.
-- Input: DK'tronics light pen (CRTC R16/R17), light guns (Amstrad Magnum Phaser, Trojan Light Phazer, Gunstick,
-  Westphaser), AMX and Kempston mice, Multiplay, two-button joystick.
+- Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM boards; ROM boards decoding
+  4 bits only.
+- Input: light pen button (wiring to find), Kempston mouse, Multiplay,
+  two-button joystick.
 - Communication / misc: RS232 interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers
   (Dart Scanner, VidiCPC).
 

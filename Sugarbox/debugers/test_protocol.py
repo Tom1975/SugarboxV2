@@ -177,3 +177,130 @@ def test_reconnect(emulator):
     new_sock = _socket.create_connection((host, port), timeout=10)
     emulator[0] = new_sock
     emulator[1] = new_sock.makefile("r")
+
+
+# ── Peripherals ──────────────────────────────────────────────────────────────
+
+def test_list_devices_gives_the_default_connectors(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "listDevices"})
+    assert resp.get("status") == "ok"
+    plugged = resp["plugged"]
+    assert plugged["expansion"] == []
+    assert plugged["printer"] == "idle_printer"
+    assert plugged["joystick"] == ["joystick", None]
+    assert plugged["aux"] is None
+    assert [d["id"] for d in resp["catalog"]["aux"]] == ["trojan_phazer"]
+    ids = [d["id"] for d in resp["catalog"]["expansion"]]
+    assert "playcity" in ids and "multiface2" in ids and "lightpen" in ids
+    assert "dmp2000" in [d["id"] for d in resp["catalog"]["printer"]]
+    assert [d["id"] for d in resp["catalog"]["joystick"][0]] == ["joystick", "amx_mouse", "west_phaser", "gunstick"]
+    assert [d["id"] for d in resp["catalog"]["joystick"][1]] == ["joystick"]
+
+
+def test_amx_mouse_on_com1(emulator):
+    sock, reader = emulator
+    # Replaces the joystick on COM1, as the printer device is replaced
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "amx_mouse", "common": 0})
+    assert resp["plugged"]["joystick"] == ["amx_mouse", None]
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "amx_mouse"})
+    assert dev["commons"][0]["plugged"] is True and dev["pendingX"] == 0
+    assert "error" in send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "amx_mouse", "common": 1})
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 0})
+    assert resp["plugged"]["joystick"] == ["joystick", None]
+
+
+def test_plug_and_unplug_expansion_cards(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "multiface2"})
+    assert resp["plugged"]["expansion"] == ["multiface2"]
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "playcity", "position": 0})
+    assert resp["plugged"]["expansion"] == ["playcity", "multiface2"]
+
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "multiface2"})
+    assert dev["plugged"] is True and dev["pagedIn"] is False
+
+    for card in ("playcity", "multiface2"):
+        resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": card})
+    assert resp["plugged"]["expansion"] == []
+    assert "error" in send(sock, reader, {"cmd": "multifaceStop"})
+
+
+def test_printer_output_is_saved(emulator, tmp_path):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "printer", "id": "dmp2000"})
+    assert resp["plugged"]["printer"] == "dmp2000"
+    pdf = tmp_path / "out.pdf"
+    resp = send(sock, reader, {"cmd": "savePrinterOutput", "format": "pdf", "path": str(pdf)})
+    assert resp.get("status") == "ok"
+    assert pdf.read_bytes().startswith(b"%PDF-1.4")
+    assert send(sock, reader, {"cmd": "clearPrinterOutput"}).get("status") == "ok"
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "printer", "id": "idle_printer"})
+    assert resp["plugged"]["printer"] == "idle_printer"
+
+
+@pytest.mark.parametrize("payload", [
+    {"cmd": "plugDevice", "connector": "expansion", "id": "teletype"},
+    {"cmd": "plugDevice", "connector": "expansion", "id": 3},
+    {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 5},
+    {"cmd": "unplugDevice", "connector": "expansion", "id": "playcity"},
+    {"cmd": "getDevice", "id": "teletype"},
+    {"cmd": "savePrinterOutput", "format": "doc", "path": "/tmp/x"},
+], ids=["unknown_card", "id_not_a_string", "common_out_of_range", "unplug_not_plugged", "unknown_device", "bad_format"])
+def test_peripheral_request_is_refused(emulator, payload):
+    sock, reader = emulator
+    assert "error" in send(sock, reader, payload)
+    assert isinstance(get_pc(sock, reader), int)
+
+
+def test_light_pen(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "lightpen"})
+    assert resp["plugged"]["expansion"] == ["lightpen"]
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "lightpen"})
+    assert dev["plugged"] is True and dev["aimX"] == -1 and "r16" in dev
+    resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "lightpen"})
+    assert resp["plugged"]["expansion"] == []
+
+
+def test_light_guns(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "gunstick", "common": 0})
+    assert resp["plugged"]["joystick"] == ["gunstick", None]
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "gunstick"})
+    assert dev["commons"][0]["plugged"] is True and "flashes" in dev
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "magnum_phaser"})
+    assert resp["plugged"]["expansion"] == ["magnum_phaser"]
+    send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "magnum_phaser"})
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "joystick", "id": "joystick", "common": 0})
+    assert resp["plugged"]["joystick"] == ["joystick", None]
+
+
+def test_rom_board(emulator, tmp_path):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "rom_board"})
+    assert resp["plugged"]["expansion"] == ["rom_board"]
+    rom = tmp_path / "test.rom"
+    rom.write_bytes(bytes([1, 1, 0, 0, 0x09, 0xC0, 0xC9, 0, 0, ord("T"), ord("S"), ord("T") | 0x80, 0]))
+    assert send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 4, "path": str(rom)}).get("status") == "ok"
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "rom_board"})
+    assert dev["sockets"] == [{"socket": 4, "file": str(rom), "name": "TST"}]
+    assert "error" in send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 16, "path": ""})
+    assert "error" in send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 1, "path": "/nonexistent.rom"})
+    assert send(sock, reader, {"cmd": "setRomBoardSocket", "socket": 4, "path": ""}).get("status") == "ok"
+    send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "rom_board"})
+
+
+def test_aux_socket_needs_a_plus(emulator):
+    sock, reader = emulator
+    plus = send(sock, reader, {"cmd": "listDevices"}).get("auxPresent")
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "aux", "id": "trojan_phazer"})
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "trojan_phazer"})
+    assert dev["socketPresent"] is bool(plus)
+    if plus:
+        assert resp["plugged"]["aux"] == "trojan_phazer" and dev["plugged"] is True
+        resp = send(sock, reader, {"cmd": "unplugDevice", "connector": "aux"})
+        assert resp["plugged"]["aux"] is None
+    else:
+        assert "error" in resp, "no AUX socket on this machine"
+        assert dev["plugged"] is False

@@ -904,6 +904,61 @@ void DebugServer::HandleCommand(nlohmann::json& request)
          resp = { {"error", "LoadTape failed"}, {"code", result} };
       SendResponse(resp);
    }
+   else if (cmd == "listDevices")
+   {
+      HandleListDevices();
+   }
+   else if (cmd == "getDevice")
+   {
+      HandleGetDevice(request);
+   }
+   else if (cmd == "plugDevice")
+   {
+      HandlePlugDevice(request);
+   }
+   else if (cmd == "unplugDevice")
+   {
+      HandleUnplugDevice(request);
+   }
+   else if (cmd == "setRomBoardSocket")
+   {
+      // A ROM file in a socket of the ROM board (relative to the ROM directory, or absolute) ; "" empties it
+      auto socket_it = request.find("socket");
+      auto path_it = request.find("path");
+      if (socket_it == request.end() || !socket_it->is_number_integer() || path_it == request.end() || !path_it->is_string()
+         || socket_it->get<int>() < 0 || socket_it->get<int>() >= RomBoard::kNbSockets)
+      {
+         SendResponse({ {"error", "expected a socket (0-15) and a path"} });
+         return;
+      }
+      if (!emulation_->GetEngine()->LoadRomBoardSocket(socket_it->get<int>(), path_it->get<std::string>()))
+      {
+         SendResponse({ {"error", "cannot read the ROM file"} });
+         return;
+      }
+      SendResponse({ {"status", "ok"} });
+   }
+   else if (cmd == "multifaceStop")
+   {
+      Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+      if (!board->GetExpansionPort()->IsPlugged(board->GetMultiface()))
+      {
+         SendResponse({ {"error", "the Multiface II is not plugged"} });
+         return;
+      }
+      // Taken between two instructions, when the emulation runs
+      emulation_->GetEngine()->MultifaceStop();
+      SendResponse({ {"status", "ok"} });
+   }
+   else if (cmd == "savePrinterOutput")
+   {
+      HandleSavePrinterOutput(request);
+   }
+   else if (cmd == "clearPrinterOutput")
+   {
+      emulation_->GetEngine()->GetMotherboard()->GetDmp2000()->Clear();
+      SendResponse({ {"status", "ok"} });
+   }
    else if (cmd == "getEmulatorSettings")
    {
       HandleGetEmulatorSettings();
@@ -1517,4 +1572,297 @@ void DebugServer::HandleGetTrackRaw(const json& request)
     resp["sectors"] = sectors;
     if (hasWeak) resp["weakBits"] = weakPacked;
     SendResponse(resp);
+}
+
+///////////////////////////////////////////////////
+// Peripherals
+
+namespace
+{
+const char* kConnectorExpansion = "expansion";
+const char* kConnectorPrinter = "printer";
+const char* kConnectorJoystick = "joystick";
+const char* kConnectorAux = "aux";
+
+std::string StringField(const nlohmann::json& request, const char* key)
+{
+   auto it = request.find(key);
+   return (it != request.end() && it->is_string()) ? it->get<std::string>() : std::string();
+}
+}
+
+nlohmann::json DebugServer::DescribePeripherals()
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   json plugged;
+   plugged[kConnectorExpansion] = board->GetExpansionChain();
+   const std::string printer = board->GetPrinterDeviceId();
+   plugged[kConnectorPrinter] = printer.empty() ? json(nullptr) : json(printer);
+   json joysticks = json::array();
+   for (int common = 0; common < 2; common++)
+   {
+      const std::string id = board->GetJoystickDeviceId(common);
+      joysticks.push_back(id.empty() ? json(nullptr) : json(id));
+   }
+   plugged[kConnectorJoystick] = joysticks;
+   const std::string aux = board->GetAuxDeviceId();
+   plugged[kConnectorAux] = aux.empty() ? json(nullptr) : json(aux);
+
+   json catalog;
+   json expansion = json::array();
+   for (IExpansionDevice* device : board->ExpansionCatalog())
+      expansion.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+   catalog[kConnectorExpansion] = expansion;
+   json printers = json::array();
+   for (IPrinterDevice* device : board->PrinterCatalog())
+      printers.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+   catalog[kConnectorPrinter] = printers;
+   // Per common pin : COM1, COM2
+   json joystick_catalog = json::array();
+   for (int common = 0; common < 2; common++)
+   {
+      json devices = json::array();
+      for (IJoystickDevice* device : board->JoystickCatalog(common))
+         devices.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+      joystick_catalog.push_back(devices);
+   }
+   catalog[kConnectorJoystick] = joystick_catalog;
+   json aux_catalog = json::array();
+   for (IAuxDevice* device : board->AuxCatalog())
+      aux_catalog.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+   catalog[kConnectorAux] = aux_catalog;
+
+   return { {"plugged", plugged}, {"catalog", catalog}, {"auxPresent", emulation_->GetEngine()->IsPLUS()} };
+}
+
+void DebugServer::HandleListDevices()
+{
+   json resp = DescribePeripherals();
+   resp["status"] = "ok";
+   SendResponse(resp);
+}
+
+void DebugServer::HandleGetDevice(const nlohmann::json& request)
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   const std::string id = StringField(request, "id");
+   json resp;
+   resp["id"] = id;
+
+   if (IExpansionDevice* device = board->FindExpansionDevice(id))
+   {
+      resp["name"] = device->Name();
+      resp["connector"] = kConnectorExpansion;
+      resp["plugged"] = board->GetExpansionPort()->IsPlugged(device);
+      if (device == board->GetMultiface())
+      {
+         resp["pagedIn"] = board->GetMultiface()->IsPagedIn();
+         resp["stopPending"] = board->GetMultiface()->IsStopPending();
+      }
+      else if (device == board->GetRomBoard())
+      {
+         RomBoard* roms = board->GetRomBoard();
+         resp["latch"] = roms->Latch();
+         json sockets = json::array();
+         for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
+         {
+            if (!roms->IsFilled(socket)) continue;
+            sockets.push_back({ {"socket", socket}, {"file", roms->Source(socket)}, {"name", roms->RomName(socket)} });
+         }
+         resp["sockets"] = sockets;
+      }
+      else if (device == board->GetMagnumPhaser())
+      {
+         resp["aimX"] = board->GetMagnumPhaser()->AimX();
+         resp["aimY"] = board->GetMagnumPhaser()->AimY();
+      }
+      else if (device == board->GetLightPen())
+      {
+         // Point of the monitor it is held against (-1 : none), and what the CRTC latched
+         resp["aimX"] = board->GetLightPen()->AimX();
+         resp["aimY"] = board->GetLightPen()->AimY();
+         CRTC* crtc = emulation_->GetEngine()->GetCRTC();
+         resp["r16"] = crtc->registers_list_[16];
+         resp["r17"] = crtc->registers_list_[17];
+      }
+   }
+   else if (IPrinterDevice* printer = board->FindPrinterDevice(id))
+   {
+      resp["name"] = printer->Name();
+      resp["connector"] = kConnectorPrinter;
+      resp["plugged"] = (board->GetPrinterPort()->Device() == printer);
+      resp["latch"] = board->GetPrinterPort()->Latch();
+      resp["busy"] = board->GetPrinterPort()->Busy();
+      if (printer == board->GetDmp2000())
+      {
+         Dmp2000* dmp = board->GetDmp2000();
+         resp["autoLineFeed"] = dmp->AutoLineFeed();
+         resp["headX"] = dmp->HeadX();
+         resp["headY"] = dmp->HeadY();
+         resp["pages"] = dmp->Pages().size();
+         resp["text"] = dmp->Text();
+      }
+      else if (printer == board->GetDigiblaster())
+      {
+         resp["dac"] = board->GetDigiblaster()->Dac();
+      }
+   }
+   else if (IAuxDevice* aux_device = board->FindAuxDevice(id))
+   {
+      resp["name"] = aux_device->Name();
+      resp["connector"] = kConnectorAux;
+      resp["plugged"] = (board->GetAuxPort()->Device() == aux_device);
+      resp["socketPresent"] = board->GetAuxPort()->IsPresent();
+      if (aux_device == board->GetTrojanPhazer())
+      {
+         resp["aimX"] = board->GetTrojanPhazer()->AimX();
+         resp["aimY"] = board->GetTrojanPhazer()->AimY();
+      }
+   }
+   else if (board->FindJoystickDevice(id, 0) != nullptr || board->FindJoystickDevice(id, 1) != nullptr)
+   {
+      IJoystickDevice* named = board->FindJoystickDevice(id, 0) != nullptr ? board->FindJoystickDevice(id, 0)
+                                                                          : board->FindJoystickDevice(id, 1);
+      resp["name"] = named->Name();
+      resp["connector"] = kConnectorJoystick;
+      // The common pins this kind of device can use, and what is on them now
+      json commons = json::array();
+      for (int common = 0; common < 2; common++)
+      {
+         IJoystickDevice* device = board->GetJoystickPort()->Device(common);
+         const bool plugged = device != nullptr && id == device->Id();
+         commons.push_back({ {"plugged", plugged}, {"switches", plugged ? device->Switches() : 0} });
+      }
+      resp["commons"] = commons;
+      if (named == board->GetWestPhaser() || named == board->GetGunstick())
+      {
+         JoystickLightGun* gun = static_cast<JoystickLightGun*>(named);
+         resp["aimX"] = gun->AimX();
+         resp["aimY"] = gun->AimY();
+         resp["flashes"] = gun->Flashes();
+      }
+      if (named == board->GetAmxMouse())
+      {
+         resp["pendingX"] = board->GetAmxMouse()->PendingX();
+         resp["pendingY"] = board->GetAmxMouse()->PendingY();
+      }
+   }
+   else
+   {
+      SendResponse({ {"error", "unknown device"}, {"id", id} });
+      return;
+   }
+   resp["status"] = "ok";
+   SendResponse(resp);
+}
+
+void DebugServer::HandlePlugDevice(const nlohmann::json& request)
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   const std::string connector = StringField(request, "connector");
+   const std::string id = StringField(request, "id");
+   bool ok = false;
+
+   if (connector == kConnectorExpansion)
+   {
+      std::vector<std::string> chain = board->GetExpansionChain();
+      if (board->FindExpansionDevice(id) != nullptr && std::find(chain.begin(), chain.end(), id) == chain.end())
+      {
+         // At the end of the chain, or at 'position'
+         size_t position = chain.size();
+         auto it = request.find("position");
+         if (it != request.end() && it->is_number_unsigned())
+            position = std::min<size_t>(it->get<size_t>(), chain.size());
+         chain.insert(chain.begin() + position, id);
+         ok = board->SetExpansionChain(chain);
+      }
+   }
+   else if (connector == kConnectorPrinter)
+   {
+      ok = board->FindPrinterDevice(id) != nullptr && board->SetPrinterDevice(id);
+   }
+   else if (connector == kConnectorJoystick)
+   {
+      auto it = request.find("common");
+      const int common = (it != request.end() && it->is_number_integer()) ? it->get<int>() : 0;
+      ok = (common == 0 || common == 1) && board->FindJoystickDevice(id, common) != nullptr
+         && board->SetJoystickDevice(common, id);
+   }
+   else if (connector == kConnectorAux)
+   {
+      // False on a machine without the socket (not a Plus)
+      ok = board->FindAuxDevice(id) != nullptr && board->SetAuxDevice(id);
+   }
+
+   if (!ok)
+   {
+      SendResponse({ {"error", "cannot plug this device"}, {"connector", connector}, {"id", id} });
+      return;
+   }
+   json resp = DescribePeripherals();
+   resp["status"] = "ok";
+   SendResponse(resp);
+}
+
+void DebugServer::HandleUnplugDevice(const nlohmann::json& request)
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   const std::string connector = StringField(request, "connector");
+   bool ok = false;
+
+   if (connector == kConnectorExpansion)
+   {
+      const std::string id = StringField(request, "id");
+      std::vector<std::string> chain = board->GetExpansionChain();
+      auto it = std::find(chain.begin(), chain.end(), id);
+      if (it != chain.end())
+      {
+         chain.erase(it);
+         ok = board->SetExpansionChain(chain);
+      }
+   }
+   else if (connector == kConnectorPrinter)
+   {
+      ok = board->SetPrinterDevice("");
+   }
+   else if (connector == kConnectorJoystick)
+   {
+      auto it = request.find("common");
+      const int common = (it != request.end() && it->is_number_integer()) ? it->get<int>() : 0;
+      ok = (common == 0 || common == 1) && board->SetJoystickDevice(common, "");
+   }
+   else if (connector == kConnectorAux)
+   {
+      ok = board->SetAuxDevice("");
+   }
+
+   if (!ok)
+   {
+      SendResponse({ {"error", "nothing to unplug"}, {"connector", connector} });
+      return;
+   }
+   json resp = DescribePeripherals();
+   resp["status"] = "ok";
+   SendResponse(resp);
+}
+
+void DebugServer::HandleSavePrinterOutput(const nlohmann::json& request)
+{
+   Dmp2000* dmp = emulation_->GetEngine()->GetMotherboard()->GetDmp2000();
+   const std::string format = StringField(request, "format");
+   const std::string path = StringField(request, "path");
+   if (path.empty() || (format != "text" && format != "pdf"))
+   {
+      SendResponse({ {"error", "expected a path and a format (text or pdf)"} });
+      return;
+   }
+   const std::string content = (format == "pdf") ? dmp->Pdf() : dmp->Text();
+   std::ofstream file(path, std::ios::binary);
+   file.write(content.data(), static_cast<std::streamsize>(content.size()));
+   if (!file)
+   {
+      SendResponse({ {"error", "cannot write the file"}, {"path", path} });
+      return;
+   }
+   SendResponse({ {"status", "ok"}, {"bytes", content.size()} });
 }
