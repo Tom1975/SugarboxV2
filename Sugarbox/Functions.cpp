@@ -128,6 +128,12 @@ void FunctionList::InitFunctions(IFunctionInterface* function_handler)
                            ));
                            */
 
+   menu_list_.push_back(new Function(multilanguage_, "L_FN_MENU_Peripherals",
+      {
+      &function_list_.at(IFunctionInterface::FN_PERIPHERALS),
+      &function_list_.at(IFunctionInterface::FN_MULTIFACE_STOP),
+      },[]() { return true; }));
+
    menu_list_.push_back(new Function(multilanguage_, "L_FN_MENU_Debug",
       {
       &function_list_.at(IFunctionInterface::FN_DEBUG_DEBUGGER),

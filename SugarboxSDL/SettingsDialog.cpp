@@ -468,10 +468,9 @@ void SettingsDialog::DrawInputTab()
       ImGui::SeparatorText(joy == 0 ? "CPC joystick 1" : "CPC joystick 2");
       if (joy == 1)
       {
-         // KeyboardHandler::JoystickAction only wires the first one
-         ImGui::TextDisabled("Not emulated yet.");
-         ImGui::PopID();
-         continue;
+         // Its switches are on COM2 (keyboard row 6) : only when a second joystick is plugged
+         ImGui::TextDisabled("Used when a second joystick is plugged (Machine > Peripherals).");
+         ImGui::TextDisabled("As on the real CPC, it types the keys 6, 5, R, T, G, F, B and V.");
       }
 
       int source = joystick.source;
