@@ -194,6 +194,40 @@ For what leaves the machine, injected by the frontend:
   opened removes the previous one. SDL and Qt: "Choose..." (folder) / "Load..." (image); DebugServer types `folder`
   and `image`. A medium is not in the saved states (as a disc in a drive).
 
+### Albireo (done)
+
+`Albireo` (CPCCore `Albireo.h`), the 2.0 card (CPCWiki "Albireo"): a CH376 (`Ch376.h`) on its 8-bit parallel port,
+#FE80 data, #FE81 command / status, full decode; jumpers JP2 / JP3 move it to #FE40 / #FE41 (setting `Address`).
+Settings `SdCard` and `UsbKey`: two host folders; the CH376 takes the microSD one in mode 03H, the USB one in modes
+04H-07H. `ResetWithCpc`: DIP switch S2. CPC side: UniDOS in a ROM socket (7 replaces AMSDOS) and its `ALBIREO` node
+in another; drives `SD:` and `UMS:` (`RUN"SD:HELLO"`, `|DIR,"SD:"`). UniDOS keeps its settings in `!UNIDOS!.NVM` at
+the root of the card.
+
+CH376 (WCH datasheets I and II): status port bit 7 = INT# latch, bit 4 = busy; commands with an interrupt run, then
+set their status (GET_STATUS reads it and releases INT#). Modelled: GET_IC_VER, RESET_ALL, CHECK_EXIST, READ / WRITE
+VAR (file length 68H), SET_USB_MODE, TEST_CONNECT, GET_STATUS, RD_USB_DATA0, WR_REQ_DATA, WR_OFS_DATA,
+SET_FILE_NAME, DISK_CONNECT, DISK_MOUNT, FILE_OPEN (files, directories, '*' enumeration), FILE_ENUM_GO,
+FILE_CREATE, FILE_ERASE, FILE_CLOSE (length update), DIR_INFO_READ / SAVE (rename, read-only, date, length),
+BYTE_LOCATE, BYTE_READ / RD_GO, BYTE_WRITE / WR_GO, DISK_CAPACITY, DISK_QUERY, DIR_CREATE. A USB key plugged or
+removed in an enabled host mode raises USB_INT_CONNECT / DISCONNECT.
+
+The FAT seen by the CPC is made from the host folder:
+- short names: a valid 8.3 name in upper case is its own short name (`readme.txt` -> `README.TXT`), the others get an
+  alias `BASIS~N.EXT` as a FAT driver makes it (`Long name file.txt` -> `LONGNA~1.TXT`); names given by the CPC are
+  compared to the short names (upper case, as the CH376 wants them). A new file takes the name the CPC gave.
+- a subdirectory starts with its `.` and `..` entries; the clusters and LBAs given are numbers of their own per
+  entry, there is no FAT behind;
+- dates: the host modification time as FAT local time, and back (DIR_INFO_SAVE);
+- the directory keeps the length it was given: a file appended and closed without the update is cut back to it;
+- attributes: read-only is the host write permission; hidden, system and archive have no place on the host (read:
+  archive on files);
+- a protected host file cannot be written (a FAT driver would write it).
+
+Not modelled: the sector commands (SEC_*, DISK_READ / WRITE, they need an image medium), the USB transactions
+(ISSUE_TKN_X, mice...), the UART of the 1.x cards, INT# to the CPC (its routing on the 2.0 is not known: the drivers
+poll), the saved states (the CH376 starts again from its reset state). Values the datasheets do not give:
+PROVISIONAL, RealCpc README P24.
+
 ## 7. Configuration and state
 
 - Machine configuration: one list per connector, in chain order, each entry = device id + its settings

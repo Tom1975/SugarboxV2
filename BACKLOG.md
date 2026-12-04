@@ -75,6 +75,8 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
 - [ ] Host interfaces still to define: serial line. Storage: a FAT layer to read a FAT image at the file level.
+- [ ] Albireo: sector commands on an image medium (SEC_*, DISK_READ / WRITE), CH376 in the saved states, USB mouse
+  (SymbOS), UART of the 1.x cards; check the PROVISIONAL values (P24) on a real card.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
 
@@ -90,7 +92,7 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 ### Other devices (candidates, to sort)
 
 - Sound: Amstrad SSA-1 and DK'tronics speech synthesisers (SP0256), AmDrum, MIDI interfaces.
-- Storage / modern: M4 Board (SD, Wi-Fi, ROMs), Albireo (USB, CH376), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
+- Storage / modern: M4 Board (SD, Wi-Fi, ROMs), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
   Dobbertin HD20, 3.5" drive as drive B.
 - Memory: RAM expansions and ROM boards (8 or 4 bits decoded) are definition files (`DEVICES/*.json`, see
   `docs/PERIPHERALS.md`): one per real card to write, with its banks / sockets checked against its manual. Still to
