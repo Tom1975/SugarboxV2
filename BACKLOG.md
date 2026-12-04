@@ -92,8 +92,9 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 - Sound: Amstrad SSA-1 and DK'tronics speech synthesisers (SP0256), AmDrum, MIDI interfaces.
 - Storage / modern: M4 Board (SD, Wi-Fi, ROMs), Albireo (USB, CH376), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
   Dobbertin HD20, 3.5" drive as drive B.
-- Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM boards; ROM boards decoding
-  4 bits only.
+- Memory: RAM expansions and ROM boards (8 or 4 bits decoded) are definition files (`DEVICES/*.json`, see
+  `docs/PERIPHERALS.md`): one per real card to write, with its banks / sockets checked against its manual. Still to
+  model: X-Mem (RAM and ROM on one card), DK'tronics Silicon Disc (battery), Vortex RAM (non-standard mapping).
 - Input: light pen button (wiring to find), Kempston mouse, Multiplay,
   two-button joystick.
 - Communication / misc: RS232 interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers

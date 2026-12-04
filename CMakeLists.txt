@@ -55,7 +55,7 @@ endif()
 
 # Files used by both frontends (Keyboards is installed by CPCCore)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/Sugarbox/Sugarbox.ini" DESTINATION .)
-foreach(data_dir ROM CART CONF Resources)
+foreach(data_dir ROM CART CONF DEVICES Resources)
    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Sugarbox/${data_dir}" DESTINATION .)
 endforeach()
 

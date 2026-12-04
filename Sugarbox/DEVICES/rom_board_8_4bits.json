@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "rom_board_8_4bits",
+  "name": "ROM board 8 sockets (4 bits)",
+  "description": "8 sockets for the ROM numbers 8-15, only 4 bits decoded : each socket also answers to 24, 40 ... 248",
+  "type": "rom_board",
+  "sockets": 8,
+  "first_number": 8,
+  "decoded_bits": 4
+}

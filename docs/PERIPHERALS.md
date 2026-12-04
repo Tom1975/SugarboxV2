@@ -227,6 +227,48 @@ Every device derives from `IDevice` (CPCCore `IDevice.h`), base of the four conn
 - A new device: its class with its declaration, and its place in a catalogue of the `Motherboard`. No UI, settings
   or debug server code.
 
+### Device definitions (done)
+
+A device can be added without code by a JSON file in the `DEVICES` folder of the emulator (installed with `ROM`,
+`CONF`...). `EmulatorEngine::Init` reads every `*.json` of the folder in name order (`LoadDeviceDefinitions`); a file
+that is not taken is logged with its reason, the others are added to the expansion catalogue
+(`Motherboard::AddDefinedDevice`) and are then plugged, configured, saved and shown as any other device.
+CPCCore reads them with its own small JSON reader (`MiniJson`): it does not depend on the frontends.
+
+The file names a family written once in CPCCore and gives its parameters (`DeviceDefinition.h`):
+
+```json
+{
+  "format": 1,
+  "id": "ram_448k_6128",
+  "name": "RAM expansion 448K (6128)",
+  "description": "...",
+  "machines": ["6128", "6128plus"],
+  "type": "ram_expansion",
+  "banks": 7,
+  "first_bank": 1
+}
+```
+
+- Common: `format` (1), `id` (lower case letters, digits, `_`; not the id of another device), `name`,
+  `description` (optional, made from the parameters otherwise), `machines` (optional: 464 664 6128 464plus 6128plus
+  gx4000), `type`. A member not listed for the type is an error: a misspelt parameter does not take its default.
+- `rom_board` (`RomBoard`): `sockets` (1-16), `first_number` (ROM number of the socket 0), `decoded_bits` (8, or 4:
+  a socket answers to 16 numbers), `roms` (`{"<socket>": "file.rom"}`, the default value of the socket settings).
+  The built-in `rom_board` is the same class with 16 sockets from 0, 8 bits.
+- `ram_expansion` (`RamExpansion`): `banks` (64 KB each), `first_bank`, `bank_scheme` (`data`: D5-D3, 8 banks;
+  `address`: and A10-A8 inverted, 64 banks). The card latches the RAM configuration register (OUT with A15 = 0,
+  D7-D6 = 11) and asserts RAMDIS with its RAM on the pages that show a block of one of its banks (c1 / c3: #C000 =
+  block 3; c2: the 4 blocks; c4-c7: #4000 = block 0-3). On a 6128 the internal 64 KB are the bank 0: a card for the
+  6128 starts at the bank 1. Its state (latch and RAM) is in the saved states. PROVISIONAL P23.
+- ROMDIS and RAMDIS are two lines: each comes from the first card of the chain that asserts it
+  (`ExpansionPort::UpdateMemory`), so a ROM board keeps the reads of #C000 while a RAM expansion takes the writes.
+- Saved states: a device without a chunk of its own saves what `IDevice::SaveState` gives (ROM board: its latch;
+  RAM expansion: latch and RAM). A device whose definition file was removed is skipped when the state is loaded.
+
+Examples installed in `DEVICES`: `ram_256k_464` (banks 0-3), `ram_448k_6128` (banks 1-7), `ram_4m_6128` (address
+scheme), `rom_board_8_4bits`. They are generic: a file for a real card is written from its manual.
+
 ## 8. Debug and UI
 
 - DebugServer: `listDevices`, `getDevice {id}` (generic, from `Describe`), `plugDevice` / `unplugDevice`.
