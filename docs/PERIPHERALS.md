@@ -228,6 +228,39 @@ Not modelled: the sector commands (SEC_*, DISK_READ / WRITE, they need an image 
 poll), the saved states (the CH376 starts again from its reset state). Values the datasheets do not give:
 PROVISIONAL, RealCpc README P24.
 
+### M4 Board (done)
+
+`M4Board` (CPCCore `M4Board.h`), Duke's card (www.spinpoint.org; m4info.txt "Developer information"; source of the
+Z80 ROM: github M4Duke/m4rom). The card serves its own 16 KB upper ROM, "M4 BOARD", from the RAM of its
+microcontroller at the ROM number of setting `RomSlot` (6 by default, 7 replaces AMSDOS): it compares the ROM select
+latch (OUT with A13 = 0) with it and drives ROMDIS. Commands: bytes on #FE00 (a size byte the card does not use, the
+command #43xx low then high, the parameters), run by any OUT to #FC00; the response is written into the ROM page, in
+the buffer the ROM points to at #FF02 (#E800 : size, command, data). C_CONFIG (#FF04 -> #F400) and C_ROMWRITE /
+C_ROMCP write the page: the ROM keeps its variables there, kept across a reset of the CPC, not a power cycle.
+
+Settings: `SdCard` (host folder), `Rom` (the ROM file, `M4ROM.BIN` in the ROM folder: the ROM embedded in the firmware
+M4FIRM.BIN v2.0.8; a `M4ROM.BIN` at the root of the card replaces it at power on, as on the card), `RomSlot`.
+The M4 ROM puts itself in place of the cassette routines: `RUN"HELLO"` (a name without type also tries .BAS then
+.BIN), `SAVE"OUT"`, `CAT`, `|DIR`, `|LS`, `|CD,"games"`, `|ERA`, `|REN`, `|MKDIR`, `|COPYF`, `|DISC` (back to AMSDOS
+when the M4 is in ROM 6).
+
+Modelled: C_OPEN (descriptors 1 / 2 as AMSDOS, 3-12 in "real mode", FatFs modes and results), C_READ, C_READ2
+(result 20 at the end of the file), C_WRITE / C_WRITE2, C_CLOSE (255 when not open: the ROM counts them at start
+up), C_SEEK, C_EOF, C_FTELL, C_FSIZE, C_DIRSETARGS (directory and '*' '?' pattern) and C_READDIR (short form for
+CAT / |DIR: "NAME    .EXT" + size, read only in bit 7 of the type, '>' + 16 characters for a directory; long form for
+|LS), C_CD (".." and paths, 255 for an unknown directory), C_GETPATH, C_FREE, C_ERASEFILE (wildcards), C_RENAME,
+C_MAKEDIR, C_COPYFILE, C_FSTAT, C_TIME (host clock), C_VERSION, C_CONFIG, C_ROMWRITE, C_ROMCP, C_M4OFF. Names: long
+names or their 8.3 aliases (as the Albireo), whatever the case.
+
+Not modelled: WiFi and network commands (|NETSTAT: "WiFi not emulated", the others answer an error), DSK images as
+directories (C_READSECTOR / C_WRITESECTOR), C_SDREAD / C_SDWRITE (sector level), the ROM slots and lower ROM of the
+card, NMI / hack menu, the reset of the CPC after |M4ROMOFF (the port has no /RESET output: the ROM is only switched
+off), the commands of the UniDOS M4 node it alone uses (#431B is there, #4344 and #4357 are not documented), the saved
+states. PROVISIONAL (RealCpc README P25): the decoding of #FE00 / #FC00 on A15-A8 only (with an Albireo also plugged,
+its #FE80-#FE81 would add bytes to an M4 command), the response in place before the next instruction (no /WAIT),
+the real mode descriptors, the bytes 6-7 of the C_READ2 response, the size text of the directory entries, the error
+texts.
+
 ## 7. Configuration and state
 
 - Machine configuration: one list per connector, in chain order, each entry = device id + its settings
