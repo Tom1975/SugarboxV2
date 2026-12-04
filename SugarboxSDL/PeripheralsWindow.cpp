@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -19,7 +20,6 @@ namespace
 
    const SDL_DialogFileFilter kTextFilters[] = { { "Text", "txt" }, { "All files", "*" } };
    const SDL_DialogFileFilter kPdfFilters[] = { { "PDF", "pdf" }, { "All files", "*" } };
-   const SDL_DialogFileFilter kRomFilters[] = { { "ROM", "rom;bin" }, { "All files", "*" } };
 
    // A system window of its own, even over the main one
    void SeparateWindow()
@@ -41,15 +41,17 @@ namespace
       ImGui::TextUnformatted(label);
    }
 
-   // One line about what the card does
-   const char* CardSummary(const std::string& id)
+   // What the device says about itself, and the machines it works with when not this one
+   std::string Summary(Motherboard* board, const IDevice* device)
    {
-      if (id == "playcity") return "2 x YMZ294, Z84C30 CTC (#F880-#F98x)";
-      if (id == "multiface2") return "8 KB ROM, 8 KB RAM, STOP button";
-      if (id == "rom_board") return "16 sockets of upper ROMs, selected by #DFxx (ROMDIS)";
-      if (id == "lightpen") return "LPEN -> CRTC R16 / R17 ; click on the CPC screen to press the pen (hold to draw)";
-      if (id == "magnum_phaser") return "Light gun : LPEN -> CRTC R16 / R17 while the trigger (click) is held";
-      return "";
+      std::string text = std::string(device->Description()) + "\n(" + IDevice::CategoryName(device->GetCategory()) + ")";
+      if (!board->WorksHere(device))
+      {
+         text += "\nNot for this machine :";
+         for (int type = 0; type < IDevice::kNbMachines; type++)
+            if (device->WorksWith(type)) text += std::string(" ") + IDevice::MachineName(type);
+      }
+      return text;
    }
 }
 
@@ -110,6 +112,7 @@ void PeripheralsWindow::Draw()
    DrawPrinter();
    DrawJoystick();
    DrawAux();
+   DrawSettings();
    DrawDefaults();
 
    if (!message_.empty())
@@ -147,7 +150,8 @@ void PeripheralsWindow::DrawExpansion()
       ImGui::PushStyleColor(ImGuiCol_ChildBg, kCardColor);
       ImGui::BeginChild("##card", ImVec2(font * 13.0f, font * 6.0f), ImGuiChildFlags_Borders);
       ImGui::TextUnformatted(device->Name());
-      ImGui::TextDisabled("%s", CardSummary(chain[i]));
+      ImGui::TextWrapped("%s", device->Description());
+      if (!board->WorksHere(device)) ImGui::TextColored(kLedRed, "Not for this machine");
       if (device == board->GetMultiface())
       {
          Led(board->GetMultiface()->IsPagedIn() ? "Paged in" : "Waiting", board->GetMultiface()->IsPagedIn(), kLedRed);
@@ -206,12 +210,15 @@ void PeripheralsWindow::DrawExpansion()
       if (std::find(chain.begin(), chain.end(), id) != chain.end()) continue;
       ImGui::SameLine();
       ImGui::PushID(id.c_str());
-      if (ImGui::Button(device->Name()))
+      if (!board->WorksHere(device)) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+      const bool clicked = ImGui::Button(device->Name());
+      if (!board->WorksHere(device)) ImGui::PopStyleColor();
+      if (clicked)
       {
          new_chain.push_back(id);
          changed = true;
       }
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\nClick or drag to plug it (no reset needed)", CardSummary(id));
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\nClick or drag to plug it (no reset needed)", Summary(board, device).c_str());
       if (ImGui::BeginDragDropSource())
       {
          ImGui::SetDragDropPayload(kCardPayload, id.data(), id.size());
@@ -222,60 +229,6 @@ void PeripheralsWindow::DrawExpansion()
    }
 
    if (changed) SetChain(new_chain);
-
-   if (board->GetExpansionPort()->IsPlugged(board->GetRomBoard())) DrawRomBoard();
-}
-
-void PeripheralsWindow::DrawRomBoard()
-{
-   RomBoard* roms = emulation_->GetEngine()->GetMotherboard()->GetRomBoard();
-   if (!ImGui::TreeNodeEx("ROM board sockets", ImGuiTreeNodeFlags_DefaultOpen)) return;
-   ImGui::TextDisabled("A filled socket takes the place of the ROM of the CPC with that number (reset to run its init).");
-   const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp;
-   if (ImGui::BeginTable("##sockets", 4, flags))
-   {
-      ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed);
-      ImGui::TableSetupColumn("ROM");
-      ImGui::TableSetupColumn("File");
-      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
-      ImGui::TableHeadersRow();
-      for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
-      {
-         ImGui::PushID(socket);
-         ImGui::TableNextRow();
-         ImGui::TableNextColumn();
-         if (roms->Latch() == socket) ImGui::TextColored(kLedOn, "%d", socket);
-         else ImGui::Text("%d", socket);
-         ImGui::TableNextColumn();
-         if (roms->IsFilled(socket))
-         {
-            const std::string name = roms->RomName(socket);
-            ImGui::TextUnformatted(name.empty() ? "(no name)" : name.c_str());
-         }
-         else
-         {
-            ImGui::TextDisabled("empty");
-         }
-         ImGui::TableNextColumn();
-         const std::string file = std::filesystem::u8path(roms->Source(socket)).filename().u8string();
-         ImGui::TextUnformatted(file.c_str());
-         if (!file.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", roms->Source(socket).c_str());
-         ImGui::TableNextColumn();
-         if (ImGui::SmallButton("Load...")) LoadRomSocket(socket);
-         if (roms->IsFilled(socket))
-         {
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Empty"))
-            {
-               const Emulation::CommandLock lock(emulation_);
-               emulation_->GetEngine()->LoadRomBoardSocket(socket, "");
-            }
-         }
-         ImGui::PopID();
-      }
-      ImGui::EndTable();
-   }
-   ImGui::TreePop();
 }
 
 ///////////////////////////////////////////////////
@@ -303,12 +256,6 @@ void PeripheralsWindow::DrawPrinter()
    if (plugged == board->GetDmp2000())
    {
       Dmp2000* dmp = board->GetDmp2000();
-      bool auto_line_feed = dmp->AutoLineFeed();
-      if (ImGui::Checkbox("Line feed after each carriage return (DIP switch)", &auto_line_feed))
-      {
-         const Emulation::CommandLock lock(emulation_);
-         dmp->SetAutoLineFeed(auto_line_feed);
-      }
       const std::string text = dmp->Text();
       size_t pages = 0;
       for (const auto& page : dmp->Pages())
@@ -412,6 +359,128 @@ void PeripheralsWindow::DrawAux()
 }
 
 ///////////////////////////////////////////////////
+// Settings of the devices plugged, from their declarations
+
+void PeripheralsWindow::DrawSettings()
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   // Each device once, in the order of the connectors : expansion chain, printer, joysticks, AUX
+   std::vector<IDevice*> devices;
+   auto add = [&devices](IDevice* device)
+   {
+      if (device == nullptr || std::find(devices.begin(), devices.end(), device) != devices.end()) return;
+      const IDevice::Setting* settings = nullptr;
+      if (device->Settings(&settings) > 0) devices.push_back(device);
+   };
+   for (int i = 0; i < board->GetExpansionPort()->NbDevices(); i++)
+      add(board->GetExpansionPort()->Device(i));
+   add(board->GetPrinterPort()->Device());
+   for (int common = 0; common < 2; common++)
+      add(board->GetJoystickPort()->Device(common));
+   add(board->GetAuxPort()->Device());
+   if (devices.empty()) return;
+
+   ImGui::SeparatorText("Settings of the devices plugged");
+   for (IDevice* device : devices)
+   {
+      const std::string id = device->Id();
+      ImGui::PushID(id.c_str());
+      if (ImGui::TreeNodeEx(device->Name(), ImGuiTreeNodeFlags_DefaultOpen))
+      {
+         const IDevice::Setting* settings = nullptr;
+         const int count = device->Settings(&settings);
+         const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
+         if (ImGui::BeginTable("##settings", 3, flags))
+         {
+            ImGui::TableSetupColumn("Setting", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("Value");
+            ImGui::TableSetupColumn("Note");
+            for (int i = 0; i < count; i++)
+            {
+               const IDevice::Setting& setting = settings[i];
+               const std::string value = device->GetSetting(setting.key);
+               ImGui::PushID(setting.key);
+               ImGui::TableNextRow();
+               ImGui::TableNextColumn();
+               ImGui::TextUnformatted(setting.label);
+               if (setting.help != nullptr && setting.help[0] != 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", setting.help);
+               ImGui::TableNextColumn();
+               switch (setting.type)
+               {
+               case IDevice::Setting::Type::Bool:
+               {
+                  bool on = (value == "1");
+                  if (ImGui::Checkbox("##value", &on)) SetDeviceSetting(id, setting.key, on ? "1" : "0");
+                  break;
+               }
+               case IDevice::Setting::Type::Integer:
+               {
+                  int number = std::atoi(value.c_str());
+                  ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
+                  if (ImGui::InputInt("##value", &number, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue))
+                     SetDeviceSetting(id, setting.key, std::to_string(std::clamp(number, setting.min, setting.max)));
+                  break;
+               }
+               case IDevice::Setting::Type::Choice:
+               {
+                  ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+                  if (ImGui::BeginCombo("##value", value.c_str()))
+                  {
+                     const std::string choices = setting.choices != nullptr ? setting.choices : "";
+                     size_t start = 0;
+                     while (start <= choices.size())
+                     {
+                        size_t end = choices.find('|', start);
+                        if (end == std::string::npos) end = choices.size();
+                        const std::string choice = choices.substr(start, end - start);
+                        if (!choice.empty() && ImGui::Selectable(choice.c_str(), choice == value))
+                           SetDeviceSetting(id, setting.key, choice);
+                        start = end + 1;
+                     }
+                     ImGui::EndCombo();
+                  }
+                  break;
+               }
+               case IDevice::Setting::Type::File:
+               {
+                  const std::string file = std::filesystem::u8path(value).filename().u8string();
+                  if (file.empty()) ImGui::TextDisabled("none");
+                  else ImGui::TextUnformatted(file.c_str());
+                  if (!file.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", value.c_str());
+                  ImGui::SameLine();
+                  if (ImGui::SmallButton("Load...")) LoadDeviceFile(id, setting.key, setting.filter);
+                  if (!value.empty())
+                  {
+                     ImGui::SameLine();
+                     if (ImGui::SmallButton("Remove")) SetDeviceSetting(id, setting.key, "");
+                  }
+                  break;
+               }
+               }
+               ImGui::TableNextColumn();
+               const std::string note = device->SettingNote(setting.key);
+               if (!note.empty()) ImGui::TextDisabled("%s", note.c_str());
+               ImGui::PopID();
+            }
+            ImGui::EndTable();
+         }
+         ImGui::TreePop();
+      }
+      ImGui::PopID();
+   }
+}
+
+void PeripheralsWindow::SetDeviceSetting(const std::string& id, const std::string& key, const std::string& value)
+{
+   bool ok = false;
+   {
+      const Emulation::CommandLock lock(emulation_);
+      ok = emulation_->GetEngine()->SetDeviceSetting(id, key, value);
+   }
+   message_ = ok ? std::string() : key + " : " + value + " not taken";
+}
+
+///////////////////////////////////////////////////
 // Default of the machine
 
 void PeripheralsWindow::DrawDefaults()
@@ -428,9 +497,7 @@ void PeripheralsWindow::DrawDefaults()
       settings->SetJoystickDevice(0, board->GetJoystickDeviceId(0));
       settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
       settings->SetAuxDevice(board->GetAuxDeviceId());
-      settings->SetDmp2000AutoLineFeed(board->GetDmp2000()->AutoLineFeed());
-      for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
-         settings->SetRomBoardSocket(socket, board->GetRomBoard()->Source(socket));
+      engine->StoreDeviceSettings();
       message_ = settings->Save() ? "Saved in the machine settings." : "The machine settings could not be saved.";
    }
    ImGui::SameLine();
@@ -480,18 +547,33 @@ void PeripheralsWindow::SetJoystick(int common, const std::string& id)
 void PeripheralsWindow::SaveOutput(Output output)
 {
    // Freed by the callback, which is always called (once)
-   auto* request = new DialogRequest{ this, output, 0 };
+   auto* request = new DialogRequest{ this, output };
    if (output == Output::Text)
       SDL_ShowSaveFileDialog(DialogCallback, request, window_, kTextFilters, 2, nullptr);
    else
       SDL_ShowSaveFileDialog(DialogCallback, request, window_, kPdfFilters, 2, nullptr);
 }
 
-void PeripheralsWindow::LoadRomSocket(int socket)
+void PeripheralsWindow::LoadDeviceFile(const std::string& id, const std::string& key, const char* patterns)
 {
-   // Freed by the callback, which is always called (once)
-   auto* request = new DialogRequest{ this, Output::RomSocket, socket };
-   SDL_ShowOpenFileDialog(DialogCallback, request, window_, kRomFilters, 2, nullptr, false);
+   // Freed by the callback, which is always called (once) : the filters live in it until then.
+   // "*.rom;*.bin" -> "rom;bin"
+   auto* request = new DialogRequest{ this, Output::DeviceFile, id, key };
+   std::string list = patterns != nullptr ? patterns : "";
+   size_t start = 0;
+   while (start < list.size())
+   {
+      size_t end = list.find(';', start);
+      if (end == std::string::npos) end = list.size();
+      std::string pattern = list.substr(start, end - start);
+      if (pattern.rfind("*.", 0) == 0) pattern.erase(0, 2);
+      if (!pattern.empty()) request->pattern += (request->pattern.empty() ? "" : ";") + pattern;
+      start = end + 1;
+   }
+   int nb_filters = 0;
+   if (!request->pattern.empty()) request->filters[nb_filters++] = { "Files", request->pattern.c_str() };
+   request->filters[nb_filters++] = { "All files", "*" };
+   SDL_ShowOpenFileDialog(DialogCallback, request, window_, request->filters, nb_filters, nullptr, false);
 }
 
 void SDLCALL PeripheralsWindow::DialogCallback(void* userdata, const char* const* filelist, int /*filter*/)
@@ -504,7 +586,7 @@ void SDLCALL PeripheralsWindow::DialogCallback(void* userdata, const char* const
    else if (filelist[0] != nullptr)
    {
       std::lock_guard<std::mutex> lock(request->window->results_mutex_);
-      request->window->results_.push_back({ request->output, request->socket, filelist[0] });
+      request->window->results_.push_back({ request->output, request->id, request->key, filelist[0] });
    }
    delete request;
 }
@@ -519,14 +601,9 @@ void PeripheralsWindow::HandleDialogResults()
    for (const auto& result : results)
    {
       std::string path = result.path;
-      if (result.output == Output::RomSocket)
+      if (result.output == Output::DeviceFile)
       {
-         bool loaded = false;
-         {
-            const Emulation::CommandLock lock(emulation_);
-            loaded = emulation_->GetEngine()->LoadRomBoardSocket(result.socket, path);
-         }
-         message_ = loaded ? "" : "Could not read " + path;
+         SetDeviceSetting(result.id, result.key, path);
          continue;
       }
 

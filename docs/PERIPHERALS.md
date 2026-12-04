@@ -110,10 +110,10 @@ Fire 2. Settings `[Peripherals] Aux=trojan_phazer`, PERI connector 3, DebugServe
 ### ROM board (done)
 
 `RomBoard` (expansion, 16 sockets): latch on every OUT with A13 = 0, ROMDIS on #C000-#FFFF while the upper ROM is
-enabled and the latched number is a filled socket (8 bits compared, PROVISIONAL P21). Sockets in the machine settings
-(`[rom_board] Socket_0` .. `Socket_15`, relative to the ROM directory or absolute), loaded by
-`EmulatorEngine::LoadRomBoardSocket`; the state keeps the latch. UI: socket table (load, empty), name from the ROM
-header; DebugServer `getDevice rom_board`, `setRomBoardSocket {socket, path}`.
+enabled and the latched number is a filled socket (8 bits compared, PROVISIONAL P21). Sockets = 16 File settings
+the board declares (`Socket_0` .. `Socket_15`, see "Device description" in section 7), relative to the ROM directory
+or absolute; the note of a socket is the name from the ROM header. The state keeps the latch. DebugServer
+`getDevice rom_board`, `setDeviceSetting`; `setRomBoardSocket {socket, path}` is kept.
 
 ### /WAIT and SOUND (done)
 
@@ -204,6 +204,29 @@ Done:
   the printer latch is not a /STROBE edge (`IPrinterDevice::SyncPins`). Not in the state: the DMP 2000 page in
   progress, the host input of the joysticks.
 
+### Device description (done)
+
+Every device derives from `IDevice` (CPCCore `IDevice.h`), base of the four connector interfaces:
+- `Id()`, `Name()`, `Description()` (one line), `GetCategory()` (sound, storage, memory, input, printer,
+  communication, other), `Machines()` (one bit per `MachineSettings::HardwareType`; by default the machines with an
+  expansion and a printer connector, every machine for the joystick port, Plus / GX4000 for the AUX socket);
+- `Settings()`: the settings it declares, `IDevice::Setting {key, label, type, default, help, min, max, choices,
+  filter}`, type Bool ("0" / "1"), Integer (`min`..`max`), Choice (`choices`, separated by '|') or File (a path,
+  `filter` = "*.rom;*.bin"); `GetSetting` / `SetSetting`, `SetFileSetting` for a file, `SettingNote` for a note
+  shown with the value.
+- A value is always a string, the same in the settings file, the debug server and the frontends. A device never
+  opens a file: `EmulatorEngine::SetDeviceSetting(id, key, value)` reads it (relative to the ROM directory, or
+  absolute, 64 MB at most) and hands the content over; a file that cannot be read empties the setting.
+- Machine settings: section `[<device id>]`, key = the setting key (`[dmp2000] AutoLineFeed=1`,
+  `[rom_board] Socket_6=MyRom.rom`, the same keys as before the settings were generic).
+  `MachineSettings::GetDeviceSetting(id, key, default)` / `SetDeviceSetting`; `ApplyPeripherals` gives every device
+  its settings (plugged or not, a file already in place is not read again); `EmulatorEngine::StoreDeviceSettings`
+  copies the values of every device into the machine settings ("Keep as the default of this machine").
+- `Motherboard::AllDevices()`, `FindDevices(id)` (the two joysticks share "joystick"), `FindDevice(id)`,
+  `WorksHere(device)` (works with the machine now).
+- A new device: its class with its declaration, and its place in a catalogue of the `Motherboard`. No UI, settings
+  or debug server code.
+
 ## 8. Debug and UI
 
 - DebugServer: `listDevices`, `getDevice {id}` (generic, from `Describe`), `plugDevice` / `unplugDevice`.
@@ -220,6 +243,12 @@ Done:
   Digiblaster level; joysticks COM1 / COM2 and switches; keep as the machine default / back to it. Machine >
   Multiface II STOP; status bar LEDs MF2 and PRN. Joystick 2 configurable in the settings.
 - Qt: Peripherals menu and non modal dialog with the same content.
+- Generic device description: SDL and Qt show the description, category and machines of each device (greyed out,
+  with "Not for this machine", when it does not work with the machine now) and build the settings of the devices
+  plugged from their declarations (check box, number, list, file with Load / Remove and its note); the hand-written
+  ROM socket table and DMP 2000 DIP switch are gone. DebugServer: `listDevices` / `getDevice` give `description`,
+  `category`, `machines`, `worksHere`; `getDevice` adds `settings` (key, label, type, value, default, help, note,
+  min / max, choices, filter); `setDeviceSetting {id, key, value}` (value: string, JSON boolean or integer).
 
 ## 9. Steps
 

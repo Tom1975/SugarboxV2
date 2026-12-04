@@ -74,8 +74,6 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   /BUSRQ, memory write and every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory
   windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
-- [ ] Device description: compatible machines (464 / 6128 / Plus), category, settings declared by the device
-  (ROM file, switches, SD folder...) and read / written generically by the machine settings.
 - [ ] Host interfaces still to define: storage (SD card, USB key), serial line.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
@@ -86,7 +84,6 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   (expansion, printer, joystick, tape, drive B); plugged devices shown as a chain.
 - [ ] Catalogue by category (sound, storage, memory, input, communication), our own illustration, compatibility.
 - [ ] Warnings: two devices decoding the same addresses, device not available on the selected machine.
-- [ ] Device settings generated from the settings each device declares (no hand-written dialog per device).
 - [ ] Status bar: activity LEDs of the next devices (SD access, sound), light gun crosshair.
 - [ ] Profiles ("Demos: PlayCity + Digiblaster"), possibly associated with a medium (a DSK asks for a device).
 

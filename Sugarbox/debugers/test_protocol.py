@@ -291,6 +291,57 @@ def test_rom_board(emulator, tmp_path):
     send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "rom_board"})
 
 
+def test_devices_describe_themselves(emulator):
+    sock, reader = emulator
+    resp = send(sock, reader, {"cmd": "listDevices"})
+    playcity = next(d for d in resp["catalog"]["expansion"] if d["id"] == "playcity")
+    assert playcity["category"] == "sound" and playcity["description"]
+    assert "CPC 6128" in playcity["machines"] and "GX4000" not in playcity["machines"]
+    trojan = resp["catalog"]["aux"][0]
+    assert trojan["machines"] == ["464 Plus", "6128 Plus", "GX4000"]
+    assert trojan["worksHere"] is bool(resp["auxPresent"])
+
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "dmp2000"})
+    assert dev["category"] == "printer"
+    assert dev["settings"] == [{"key": "AutoLineFeed", "label": dev["settings"][0]["label"], "type": "bool",
+                                "value": "0", "default": "0", "help": dev["settings"][0]["help"], "note": ""}]
+    sockets = send(sock, reader, {"cmd": "getDevice", "id": "rom_board"})["settings"]
+    assert [s["key"] for s in sockets] == ["Socket_%d" % i for i in range(16)]
+    assert all(s["type"] == "file" and s["filter"] == "*.rom;*.bin" for s in sockets)
+
+
+def test_device_settings(emulator, tmp_path):
+    sock, reader = emulator
+    # Bool : a string, or a JSON boolean
+    resp = send(sock, reader, {"cmd": "setDeviceSetting", "id": "dmp2000", "key": "AutoLineFeed", "value": True})
+    assert resp.get("status") == "ok" and resp["value"] == "1"
+    assert send(sock, reader, {"cmd": "getDevice", "id": "dmp2000"})["autoLineFeed"] is True
+    assert "error" in send(sock, reader, {"cmd": "setDeviceSetting", "id": "dmp2000", "key": "AutoLineFeed", "value": "yes"})
+    resp = send(sock, reader, {"cmd": "setDeviceSetting", "id": "dmp2000", "key": "AutoLineFeed", "value": "0"})
+    assert resp["value"] == "0"
+
+    # File : read by the emulator, the note names the ROM
+    rom = tmp_path / "test.rom"
+    rom.write_bytes(bytes([1, 1, 0, 0, 0x09, 0xC0, 0xC9, 0, 0, ord("T"), ord("S"), ord("T") | 0x80, 0]))
+    resp = send(sock, reader, {"cmd": "setDeviceSetting", "id": "rom_board", "key": "Socket_5", "value": str(rom)})
+    assert resp.get("status") == "ok" and resp["value"] == str(rom) and resp["note"].startswith("TST")
+    resp = send(sock, reader, {"cmd": "setDeviceSetting", "id": "rom_board", "key": "Socket_5", "value": ""})
+    assert resp.get("status") == "ok" and resp["value"] == ""
+
+
+@pytest.mark.parametrize("payload", [
+    {"cmd": "setDeviceSetting", "id": "teletype", "key": "AutoLineFeed", "value": "1"},
+    {"cmd": "setDeviceSetting", "id": "dmp2000", "key": "Pitch", "value": "1"},
+    {"cmd": "setDeviceSetting", "id": "dmp2000", "key": "AutoLineFeed"},
+    {"cmd": "setDeviceSetting", "id": "dmp2000", "key": "AutoLineFeed", "value": [1]},
+    {"cmd": "setDeviceSetting", "id": "rom_board", "key": "Socket_3", "value": "/nonexistent.rom"},
+], ids=["unknown_device", "unknown_key", "no_value", "value_not_scalar", "file_not_read"])
+def test_device_setting_is_refused(emulator, payload):
+    sock, reader = emulator
+    assert "error" in send(sock, reader, payload)
+    assert isinstance(get_pc(sock, reader), int)
+
+
 def test_aux_socket_needs_a_plus(emulator):
     sock, reader = emulator
     plus = send(sock, reader, {"cmd": "listDevices"}).get("auxPresent")
