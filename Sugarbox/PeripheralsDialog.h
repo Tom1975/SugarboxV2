@@ -38,7 +38,7 @@ private:
    void RefreshSettings();
    void BuildSettings(const std::vector<IDevice*>& devices);
    void SetDeviceSetting(const std::string& id, const std::string& key, const std::string& value);
-   void LoadSettingFile(const std::string& id, const std::string& key, const QString& filter);
+   void LoadSettingFile(const std::string& id, const std::string& key, const QString& filter, bool folder);
    std::vector<IDevice*> PluggedDevices() const;
 
    void SetChain(const std::vector<std::string>& chain);

@@ -61,7 +61,7 @@ protected:
       SDL_DialogFileFilter filters[2];
    };
    void SaveOutput(Output output);
-   void LoadDeviceFile(const std::string& id, const std::string& key, const char* patterns);
+   void LoadDeviceFile(const std::string& id, const std::string& key, const char* patterns, bool folder);
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResults();
 

@@ -172,9 +172,27 @@ For what leaves the machine, injected by the frontend:
 - sound: one more `SoundMixer` channel per sound device (SOUND pin, Digiblaster, PlayCity);
 - pointer: position in CPC screen coordinates + buttons; light pen and light guns compare it with the beam position
   (monitor) to raise LPEN;
-- storage: SD card / USB key = a host folder or image;
+- storage: SD card / USB key = a host folder or image (done, below);
 - serial line;
 - printer output (text / PDF file).
+
+### Host storage (done)
+
+`IHostStorage` (CPCCore `HostStorage.h`): a medium of the host seen by a device, at two levels.
+- Files (`HasFiles`): list, stat (name, directory, size, read only, date), open (read, read / write, create, append;
+  16 files open at most), read, write, seek, size, close, make directory, remove, rename, free and total space.
+  Paths of the medium are relative to its root, '/' separated; a name is found whatever its case, as on FAT. What the
+  controllers with their own file system need (CH376 of the Albireo, M4 Board).
+- Sectors of 512 bytes (`HasSectors`): count, read, write. For a card that runs its own file system.
+- Write protection (`SetReadOnly`), the switch of an SD card.
+- `HostFolderStorage`: a host folder at the file level. Nothing outside it can be reached: ".." is refused, an
+  absolute path is a path of the medium, a link that leaves the folder is neither listed nor followed.
+- `HostImageStorage`: a raw image (`sd.img`) at the sector level, opened and not read into memory; a file without
+  write permission is read only. A FAT image at the file level needs a FAT layer, not written yet.
+- Device settings `Folder` and `Image` (`IDevice::Setting`): relative to the base directory of the emulator or
+  absolute. The engine opens the medium and hands it to the device (`SetStorageSetting`); a medium that cannot be
+  opened removes the previous one. SDL and Qt: "Choose..." (folder) / "Load..." (image); DebugServer types `folder`
+  and `image`. A medium is not in the saved states (as a disc in a drive).
 
 ## 7. Configuration and state
 

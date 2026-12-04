@@ -1650,7 +1650,7 @@ json DebugServer::DescribeDevice(const IDevice* device, bool with_settings)
                       {"worksHere", board->WorksHere(device)} };
    if (!with_settings) return described;
 
-   static const char* kTypes[] = { "bool", "integer", "choice", "file" };
+   static const char* kTypes[] = { "bool", "integer", "choice", "file", "folder", "image" };
    json settings = json::array();
    const IDevice::Setting* declared = nullptr;
    const int count = device->Settings(&declared);
@@ -1679,7 +1679,7 @@ json DebugServer::DescribeDevice(const IDevice* device, bool with_settings)
          }
          entry["choices"] = choices;
       }
-      if (setting.type == IDevice::Setting::Type::File)
+      if (setting.type == IDevice::Setting::Type::File || setting.type == IDevice::Setting::Type::Image)
          entry["filter"] = setting.filter != nullptr ? setting.filter : "";
       settings.push_back(entry);
    }

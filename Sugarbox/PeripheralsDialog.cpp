@@ -550,14 +550,17 @@ void PeripheralsDialog::BuildSettings(const std::vector<IDevice*>& devices)
             break;
          }
          case IDevice::Setting::Type::File:
+         case IDevice::Setting::Type::Folder:
+         case IDevice::Setting::Type::Image:
          {
             QLineEdit* line = new QLineEdit();
             line->setReadOnly(true);
             value = line;
-            QPushButton* load = new QPushButton("Load...");
+            const bool folder = (setting.type == IDevice::Setting::Type::Folder);
+            QPushButton* load = new QPushButton(folder ? "Choose..." : "Load...");
             QPushButton* remove = new QPushButton("Remove");
             const QString filter = FileFilter(setting.filter);
-            connect(load, &QPushButton::clicked, this, [this, id, key, filter]() { LoadSettingFile(id, key, filter); });
+            connect(load, &QPushButton::clicked, this, [this, id, key, filter, folder]() { LoadSettingFile(id, key, filter, folder); });
             connect(remove, &QPushButton::clicked, this, [this, id, key]() { SetDeviceSetting(id, key, ""); });
             QHBoxLayout* buttons = new QHBoxLayout();
             buttons->addWidget(load);
@@ -600,6 +603,8 @@ void PeripheralsDialog::RefreshSettings()
          static_cast<QComboBox*>(row.value)->setCurrentText(value);
          break;
       case IDevice::Setting::Type::File:
+      case IDevice::Setting::Type::Folder:
+      case IDevice::Setting::Type::Image:
       {
          QLineEdit* line = static_cast<QLineEdit*>(row.value);
          const QString name = QString::fromStdString(std::filesystem::u8path(value.toStdString()).filename().u8string());
@@ -625,9 +630,10 @@ void PeripheralsDialog::SetDeviceSetting(const std::string& id, const std::strin
    Refresh();
 }
 
-void PeripheralsDialog::LoadSettingFile(const std::string& id, const std::string& key, const QString& filter)
+void PeripheralsDialog::LoadSettingFile(const std::string& id, const std::string& key, const QString& filter, bool folder)
 {
-   const QString path = QFileDialog::getOpenFileName(this, QString::fromStdString(key), QString(), filter);
+   const QString path = folder ? QFileDialog::getExistingDirectory(this, QString::fromStdString(key))
+                               : QFileDialog::getOpenFileName(this, QString::fromStdString(key), QString(), filter);
    if (path.isEmpty()) return;
    SetDeviceSetting(id, key, path.toUtf8().toStdString());
 }

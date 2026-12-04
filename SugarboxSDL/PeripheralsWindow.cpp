@@ -442,13 +442,16 @@ void PeripheralsWindow::DrawSettings()
                   break;
                }
                case IDevice::Setting::Type::File:
+               case IDevice::Setting::Type::Folder:
+               case IDevice::Setting::Type::Image:
                {
+                  const bool folder = (setting.type == IDevice::Setting::Type::Folder);
                   const std::string file = std::filesystem::u8path(value).filename().u8string();
                   if (file.empty()) ImGui::TextDisabled("none");
                   else ImGui::TextUnformatted(file.c_str());
                   if (!file.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", value.c_str());
                   ImGui::SameLine();
-                  if (ImGui::SmallButton("Load...")) LoadDeviceFile(id, setting.key, setting.filter);
+                  if (ImGui::SmallButton(folder ? "Choose..." : "Load...")) LoadDeviceFile(id, setting.key, setting.filter, folder);
                   if (!value.empty())
                   {
                      ImGui::SameLine();
@@ -554,8 +557,15 @@ void PeripheralsWindow::SaveOutput(Output output)
       SDL_ShowSaveFileDialog(DialogCallback, request, window_, kPdfFilters, 2, nullptr);
 }
 
-void PeripheralsWindow::LoadDeviceFile(const std::string& id, const std::string& key, const char* patterns)
+void PeripheralsWindow::LoadDeviceFile(const std::string& id, const std::string& key, const char* patterns, bool folder)
 {
+   if (folder)
+   {
+      // Freed by the callback, which is always called (once)
+      auto* request = new DialogRequest{ this, Output::DeviceFile, id, key };
+      SDL_ShowOpenFolderDialog(DialogCallback, request, window_, nullptr, false);
+      return;
+   }
    // Freed by the callback, which is always called (once) : the filters live in it until then.
    // "*.rom;*.bin" -> "rom;bin"
    auto* request = new DialogRequest{ this, Output::DeviceFile, id, key };
