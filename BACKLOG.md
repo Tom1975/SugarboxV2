@@ -75,9 +75,9 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
 - [ ] Host interfaces still to define: serial line. Storage: a FAT layer to read a FAT image at the file level.
-- [ ] Albireo: sector commands on an image medium (SEC_*, DISK_READ / WRITE), CH376 in the saved states, USB mouse
-- [ ] M4 Board: DSK images as directories (C_READSECTOR / WRITESECTOR), WiFi / network (sockets, HTTP), ROM slots and lower ROM of the card, NMI / hack menu, /RESET output of the port (|M4ROMOFF), commands of the UniDOS M4 node, saved states
-  (SymbOS), UART of the 1.x cards; check the PROVISIONAL values (P24) on a real card.
+- [ ] Albireo: USB mouse (USB transactions of the CH376), file commands on an image medium (a FAT read by the CH376)
+- [ ] M4 Board: WiFi / network (sockets, HTTP), NMI / hack menu (C_NMI, NMI ROM), cartridges (|CTR), C_SDREAD / C_SDWRITE, ROMDOS / PARADOS DSK images, commands of the UniDOS M4 node
+  (SymbOS), UART of the 1.x cards; check the PROVISIONAL values (P25) on a real card.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
 

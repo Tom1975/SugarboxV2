@@ -199,7 +199,8 @@ For what leaves the machine, injected by the frontend:
 `Albireo` (CPCCore `Albireo.h`), the 2.0 card (CPCWiki "Albireo"): a CH376 (`Ch376.h`) on its 8-bit parallel port,
 #FE80 data, #FE81 command / status, full decode; jumpers JP2 / JP3 move it to #FE40 / #FE41 (setting `Address`).
 Settings `SdCard` and `UsbKey`: two host folders; the CH376 takes the microSD one in mode 03H, the USB one in modes
-04H-07H. `ResetWithCpc`: DIP switch S2. CPC side: UniDOS in a ROM socket (7 replaces AMSDOS) and its `ALBIREO` node
+04H-07H. `UsbImage`: a raw image of a USB key instead of the folder (the last one set is in the port), read by
+sectors by a driver with its own FAT (SymbOS). `ResetWithCpc`: DIP switch S2. CPC side: UniDOS in a ROM socket (7 replaces AMSDOS) and its `ALBIREO` node
 in another; drives `SD:` and `UMS:` (`RUN"SD:HELLO"`, `|DIR,"SD:"`). UniDOS keeps its settings in `!UNIDOS!.NVM` at
 the root of the card.
 
@@ -210,6 +211,15 @@ SET_FILE_NAME, DISK_CONNECT, DISK_MOUNT, FILE_OPEN (files, directories, '*' enum
 FILE_CREATE, FILE_ERASE, FILE_CLOSE (length update), DIR_INFO_READ / SAVE (rename, read-only, date, length),
 BYTE_LOCATE, BYTE_READ / RD_GO, BYTE_WRITE / WR_GO, DISK_CAPACITY, DISK_QUERY, DIR_CREATE. A USB key plugged or
 removed in an enabled host mode raises USB_INT_CONNECT / DISCONNECT.
+
+Sectors (USB host modes only: "does not support SD card", DS1 §5.33-5.40): DISK_READ / DISK_RD_GO and DISK_WRITE /
+DISK_WR_GO move 512-byte sectors in 64-byte blocks, one interrupt per block (USB_INT_DISK_READ / USB_INT_DISK_WRITE,
+WR_HOST_DATA for a block to write), USB_INT_SUCCESS at the end. On an image the LBA is the sector of the image (an
+image mounts, its FAT is not read: the file commands answer ERR_DISK_DISCON). On a folder the sectors are those of
+the open file, at the LBAs SEC_LOCATE / SEC_READ / SEC_WRITE give (SEC_WRITE 0 refreshes the length).
+
+Saved states: the whole CH376 (interface, mode, buffer, directory, enumeration, byte and sector operations); the open
+file is opened again by its path at its position.
 
 The FAT seen by the CPC is made from the host folder:
 - short names: a valid 8.3 name in upper case is its own short name (`readme.txt` -> `README.TXT`), the others get an
@@ -223,9 +233,9 @@ The FAT seen by the CPC is made from the host folder:
   archive on files);
 - a protected host file cannot be written (a FAT driver would write it).
 
-Not modelled: the sector commands (SEC_*, DISK_READ / WRITE, they need an image medium), the USB transactions
-(ISSUE_TKN_X, mice...), the UART of the 1.x cards, INT# to the CPC (its routing on the 2.0 is not known: the drivers
-poll), the saved states (the CH376 starts again from its reset state). Values the datasheets do not give:
+Not modelled: the USB transactions (ISSUE_TKN_X, mice...), DISK_BOC_CMD and the other USB storage commands of DS2
+(DISK_INIT, DISK_SIZE...), the UART of the 1.x cards, INT# to the CPC (its routing on the 2.0 is not known: the
+drivers poll), a FAT read from an image (file commands on an image). Values the datasheets do not give:
 PROVISIONAL, RealCpc README P24.
 
 ### M4 Board (done)
@@ -252,14 +262,33 @@ CAT / |DIR: "NAME    .EXT" + size, read only in bit 7 of the type, '>' + 16 char
 C_MAKEDIR, C_COPYFILE, C_FSTAT, C_TIME (host clock), C_VERSION, C_CONFIG, C_ROMWRITE, C_ROMCP, C_M4OFF. Names: long
 names or their 8.3 aliases (as the Albireo), whatever the case.
 
-Not modelled: WiFi and network commands (|NETSTAT: "WiFi not emulated", the others answer an error), DSK images as
-directories (C_READSECTOR / C_WRITESECTOR), C_SDREAD / C_SDWRITE (sector level), the ROM slots and lower ROM of the
-card, NMI / hack menu, the reset of the CPC after |M4ROMOFF (the port has no /RESET output: the ROM is only switched
-off), the commands of the UniDOS M4 node it alone uses (#431B is there, #4344 and #4357 are not documented), the saved
-states. PROVISIONAL (RealCpc README P25): the decoding of #FE00 / #FC00 on A15-A8 only (with an Albireo also plugged,
-its #FE80-#FE81 would add bytes to an M4 command), the response in place before the next instruction (no /WAIT),
-the real mode descriptors, the bytes 6-7 of the C_READ2 response, the size text of the directory entries, the error
-texts.
+ROM board of the card (`/M4/romconfig.bin`, `/M4/romslots.bin`, format of the M4 Extended User Manual): 32 slots of
+16 KB in the flash of the card, read at power on and by C_ROMSUPDATE (`|ROMUPD` after `|ROMUP` / `|ROMSET`); flag 2
+(new ROM) and 3 (removed) written back to 1 and 0 as the card does. When `/M4` exists without these files, the card
+creates them (no ROM). With a `romconfig.bin`, its M4 ROM number wins over the `RomSlot` setting (the setting note
+says so). The slots answer to "first ROM number" + slot on the same latch, the M4 ROM wins over a slot of its number;
+the lower ROM replacement (enabled, slot) drives ROMDIS on #0000-#3FFF while the lower ROM is enabled; C_ROMLOW
+switches it (2, hack menu: no ROM); C_ROMSOFF (`|ROMSOFF[,rom,reset]`) switches every ROM of the card off but one
+until the power is cut.
+
+DSK images are directories: `|CD,"GAME.DSK"` (and paths to it), `|CD,".."` or `|CD,"/"` to leave; `CAT`, `|DIR`,
+`|LS`, `RUN"PROG"` (AMSDOS types tried), C_FSTAT, C_FREE, `|COPYF` out of the image, on the AMSDOS formats DATA,
+SYSTEM and IBM (user 0, system files hidden); the image is read only at the file level (as on the card); C_READSECTOR
+/ C_WRITESECTOR (the BIOS sector calls of the M4 ROM) read and write its sectors, written back to the image file;
+C_DSKEXT (`|DSKX,"GAME.DSK","DEST"`) copies its files to a folder, one file per command.
+
+/RESET: C_M4OFF (`|M4ROMOFF`) and C_ROMSOFF with its reset flag reset the CPC through the connector
+(`ExpansionPort::PulseReset`, applied by the run loop after the current Z80 cycle; `Z80::Reset` drops a prefix being
+decoded). Saved states: the ROM page, the latch, the switches, the directory and the image, the open files (path and
+position, opened again), the flash of the slots (chunk DEVC).
+
+Not modelled: WiFi and network commands (|NETSTAT: "WiFi not emulated", the others answer an error), C_SDREAD /
+C_SDWRITE (sector level of the card), NMI / hack menu (C_NMI, the NMI ROM), cartridges (|CTR / |CTRUP), DSK formats
+other than the AMSDOS ones (ROMDOS, PARADOS 80), the commands of the UniDOS M4 node it alone uses (#431B is there,
+#4344 and #4357 are not documented). PROVISIONAL (RealCpc README P25): the decoding of #FE00 / #FC00 on A15-A8 only
+(with an Albireo also plugged, its #FE80-#FE81 would add bytes to an M4 command), the response in place before the
+next instruction (no /WAIT), the real mode descriptors, the bytes 6-7 of the C_READ2 response, the size text of the
+directory entries, the error texts, the slot numbering, the DSK listing rules, the C_DSKEXT protocol.
 
 ## 7. Configuration and state
 
