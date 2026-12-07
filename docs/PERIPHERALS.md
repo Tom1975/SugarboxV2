@@ -189,7 +189,15 @@ For what leaves the machine, injected by the frontend:
 - `HostFolderStorage`: a host folder at the file level. Nothing outside it can be reached: ".." is refused, an
   absolute path is a path of the medium, a link that leaves the folder is neither listed nor followed.
 - `HostImageStorage`: a raw image (`sd.img`) at the sector level, opened and not read into memory; a file without
-  write permission is read only. A FAT image at the file level needs a FAT layer, not written yet.
+  write permission is read only.
+- `FatImageStorage` (CPCCore `FatImageStorage.h`, the one the engine makes for an `Image` setting): the image and the
+  files of its FAT, read and written in its sectors as the firmware of a controller does with a real medium. FAT12,
+  FAT16, FAT32 (Microsoft FATGEN 1.03), on the whole image or on the first FAT partition of its MBR; long names read
+  and written (a name that is not a valid upper case 8.3 one gets its long name entries and a `NAME~N.EXT` short
+  name); dates in local time; the FAT kept in memory, written to every copy at each change; a sector write of the CPC
+  over the boot sector or a FAT reads them again (a driver of its own formats or changes the medium). The short name
+  of each entry is given to the device (`Entry::short_name`), and the sectors of a file on the medium
+  (`FileExtent`). Without a FAT: sectors only. `FatImageStorage::Create` makes a blank image (tests).
 - Device settings `Folder` and `Image` (`IDevice::Setting`): relative to the base directory of the emulator or
   absolute. The engine opens the medium and hands it to the device (`SetStorageSetting`); a medium that cannot be
   opened removes the previous one. SDL and Qt: "Choose..." (folder) / "Load..." (image); DebugServer types `folder`
@@ -200,8 +208,9 @@ For what leaves the machine, injected by the frontend:
 `Albireo` (CPCCore `Albireo.h`), the 2.0 card (CPCWiki "Albireo"): a CH376 (`Ch376.h`) on its 8-bit parallel port,
 #FE80 data, #FE81 command / status, full decode; jumpers JP2 / JP3 move it to #FE40 / #FE41 (setting `Address`).
 Settings `SdCard` and `UsbKey`: two host folders; the CH376 takes the microSD one in mode 03H, the USB one in modes
-04H-07H. `UsbImage`: a raw image of a USB key instead of the folder (the last one set is in the port), read by
-sectors by a driver with its own FAT (SymbOS). `ResetWithCpc`: DIP switch S2. CPC side: UniDOS in a ROM socket (7 replaces AMSDOS) and its `ALBIREO` node
+04H-07H. `SdImage` / `UsbImage`: an image instead of the folder (the last one set is in the slot / the port):
+its FAT for the file commands (UniDOS), its sectors for a driver with its own FAT (SymbOS, USB modes only); the
+microSD image needs a FAT (the SD card mode has the file commands only). `ResetWithCpc`: DIP switch S2. CPC side: UniDOS in a ROM socket (7 replaces AMSDOS) and its `ALBIREO` node
 in another; drives `SD:` and `UMS:` (`RUN"SD:HELLO"`, `|DIR,"SD:"`). UniDOS keeps its settings in `!UNIDOS!.NVM` at
 the root of the card.
 
@@ -215,14 +224,17 @@ removed in an enabled host mode raises USB_INT_CONNECT / DISCONNECT.
 
 Sectors (USB host modes only: "does not support SD card", DS1 §5.33-5.40): DISK_READ / DISK_RD_GO and DISK_WRITE /
 DISK_WR_GO move 512-byte sectors in 64-byte blocks, one interrupt per block (USB_INT_DISK_READ / USB_INT_DISK_WRITE,
-WR_HOST_DATA for a block to write), USB_INT_SUCCESS at the end. On an image the LBA is the sector of the image (an
-image mounts, its FAT is not read: the file commands answer ERR_DISK_DISCON). On a folder the sectors are those of
-the open file, at the LBAs SEC_LOCATE / SEC_READ / SEC_WRITE give (SEC_WRITE 0 refreshes the length).
+WR_HOST_DATA for a block to write), USB_INT_SUCCESS at the end. On an image the LBA is the sector of the image;
+SEC_LOCATE / SEC_READ give the sector of the open file in the image and the sectors that follow it there, SEC_WRITE
+allocates the clusters first (an image without a FAT mounts, its file commands answer ERR_DISK_DISCON). On a folder
+the sectors are those of the open file, at the LBAs SEC_LOCATE / SEC_READ / SEC_WRITE give (SEC_WRITE 0 refreshes
+the length).
 
 Saved states: the whole CH376 (interface, mode, buffer, directory, enumeration, byte and sector operations); the open
 file is opened again by its path at its position.
 
-The FAT seen by the CPC is made from the host folder:
+On an image the FAT is the one of the image (its short names, its clusters). On a folder the FAT seen by the CPC is
+made from the host folder:
 - short names: a valid 8.3 name in upper case is its own short name (`readme.txt` -> `README.TXT`), the others get an
   alias `BASIS~N.EXT` as a FAT driver makes it (`Long name file.txt` -> `LONGNA~1.TXT`); names given by the CPC are
   compared to the short names (upper case, as the CH376 wants them). A new file takes the name the CPC gave.
@@ -236,7 +248,7 @@ The FAT seen by the CPC is made from the host folder:
 
 Not modelled: the USB transactions (ISSUE_TKN_X, mice...), DISK_BOC_CMD and the other USB storage commands of DS2
 (DISK_INIT, DISK_SIZE...), the UART of the 1.x cards, INT# to the CPC (its routing on the 2.0 is not known: the
-drivers poll), a FAT read from an image (file commands on an image). Values the datasheets do not give:
+drivers poll), the real cluster numbers of DIR_INFO_READ on an image. Values the datasheets do not give:
 PROVISIONAL, RealCpc README P24.
 
 ### M4 Board (done)
