@@ -230,8 +230,19 @@ allocates the clusters first (an image without a FAT mounts, its file commands a
 the sectors are those of the open file, at the LBAs SEC_LOCATE / SEC_READ / SEC_WRITE give (SEC_WRITE 0 refreshes
 the length).
 
-Saved states: the whole CH376 (interface, mode, buffer, directory, enumeration, byte and sector operations); the open
-file is opened again by its path at its position.
+USB mouse (setting `UsbPort` = `Mouse`, `Storage` by default): a HID mouse (`UsbMouse.h`, on `UsbDevice.h`, a USB
+1.1 device: address, configuration, control pipe with its standard requests, data toggles, NAK / STALL) is in the USB
+port instead of the key (the key settings stay, not used). The CH376 drives it with ISSUE_TKN_X (SETUP / OUT / IN to
+the address of SET_USB_ADDR, WR_HOST_DATA and RD_USB_DATA0 for the data, status 14H or 2xH with the answer of the
+device), the control transfers of its firmware (SET_ADDRESS, GET_DESCR, SET_CONFIG, CLR_STALL, AUTO_SETUP),
+SET_RETRY / ABORT_NAK for the NAKs (default: retried at each frame until the mouse has something), GET_DEV_RATE (low
+speed). The mouse: boot protocol (3 bytes, what the drivers ask) or report protocol (4 bytes, with the wheel), NAK
+while nothing changed, SET_IDLE. Mode 07H resets it. It is the mouse of SymbOS and FutureOS on the Albireo, and of
+the BASIC driver of the Albireo programmer's manual. The frontends give it the host mouse as for the AMX Mouse
+(`Motherboard::PluggedMouse`, `IHostMouse`: click on the CPC screen, Ctrl+Alt to release; the wheel too).
+
+Saved states: the whole CH376 (interface, mode, buffer, directory, enumeration, byte and sector operations, USB host
+and the state of the mouse); the open file is opened again by its path at its position.
 
 On an image the FAT is the one of the image (its short names, its clusters). On a folder the FAT seen by the CPC is
 made from the host folder:
@@ -246,10 +257,11 @@ made from the host folder:
   archive on files);
 - a protected host file cannot be written (a FAT driver would write it).
 
-Not modelled: the USB transactions (ISSUE_TKN_X, mice...), DISK_BOC_CMD and the other USB storage commands of DS2
+Not modelled: the USB transactions to a key (only its file and sector commands), devices other than the mouse, hubs,
+DISK_BOC_CMD and the other USB storage commands of DS2
 (DISK_INIT, DISK_SIZE...), the UART of the 1.x cards, INT# to the CPC (its routing on the 2.0 is not known: the
 drivers poll), the real cluster numbers of DIR_INFO_READ on an image. Values the datasheets do not give:
-PROVISIONAL, RealCpc README P24.
+PROVISIONAL, RealCpc README P24 (P26 for the USB transactions).
 
 ### M4 Board (done)
 
@@ -261,7 +273,8 @@ command #43xx low then high, the parameters), run by any OUT to #FC00; the respo
 the buffer the ROM points to at #FF02 (#E800 : size, command, data). C_CONFIG (#FF04 -> #F400) and C_ROMWRITE /
 C_ROMCP write the page: the ROM keeps its variables there, kept across a reset of the CPC, not a power cycle.
 
-Settings: `SdCard` (host folder), `Rom` (the ROM file, `M4ROM.BIN` in the ROM folder: the ROM embedded in the firmware
+Settings: `SdCard` (host folder) or `SdImage` (a raw image of the card with its FAT, `FatImageStorage`: the last one
+set is in the slot), `Rom` (the ROM file, `M4ROM.BIN` in the ROM folder: the ROM embedded in the firmware
 M4FIRM.BIN v2.0.8; a `M4ROM.BIN` at the root of the card replaces it at power on, as on the card), `RomSlot`,
 `NmiRom` (the hack menu, below), `Network` (the WiFi, below; off by default).
 The M4 ROM puts itself in place of the cassette routines: `RUN"HELLO"` (a name without type also tries .BAS then

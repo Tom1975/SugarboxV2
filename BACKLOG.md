@@ -74,12 +74,10 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   /BUSRQ, memory write and every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory
   windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
-- [ ] Host interfaces still to define: serial line. Storage: a FAT layer to read a FAT image at the file level.
-- [ ] Albireo: USB mouse (USB transactions of the CH376)
-- [ ] M4 Board: its microSD card as an image (FatImageStorage, as the Albireo)
+- [ ] Host interfaces still to define: serial line.
 - [ ] M4 Board: web interface of the card (cpcxfer, remote control), incoming connections from the network of the host (not only 127.0.0.1), C_NMI, cartridges (|CTR), C_SDREAD / C_SDWRITE, ROMDOS / PARADOS DSK images, commands of the UniDOS M4 node
 - [ ] Multiface II: its STOP button as a device button (as the HACK button of the M4 Board)
-  (SymbOS), UART of the 1.x cards; check the PROVISIONAL values (P25) on a real card.
+- [ ] Albireo: UART of the 1.x cards; check the PROVISIONAL values (P24, P26) on a real card.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
 

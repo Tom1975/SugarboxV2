@@ -110,12 +110,14 @@ public:
 
    // AMX Mouse on the joystick port : the host mouse, captured by a click on the CPC screen (Ctrl+Alt releases it)
    bool eventFilter(QObject* watched, QEvent* event) override;
-   AmxMouse* PluggedAmxMouse();
+   // The mouse the host moves (AMX Mouse on COM1, USB mouse of the Albireo), nullptr when none
+   IHostMouse* PluggedMouse();
    void ReleaseMouse();
    bool mouse_captured_ = false;
    bool pen_pressed_ = false;
    QPoint mouse_center_;
    float mouse_rest_x_ = 0.0f;
+   int wheel_rest_ = 0;   // eighths of a degree (QWheelEvent::angleDelta)
    float mouse_rest_y_ = 0.0f;
    unsigned char mouse_buttons_ = 0;
 
