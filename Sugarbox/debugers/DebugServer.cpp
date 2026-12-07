@@ -924,6 +924,10 @@ void DebugServer::HandleCommand(nlohmann::json& request)
    {
       HandleSetDeviceSetting(request);
    }
+   else if (cmd == "pressDeviceButton")
+   {
+      HandlePressDeviceButton(request);
+   }
    else if (cmd == "setRomBoardSocket")
    {
       // A ROM file in a socket of the ROM board (relative to the ROM directory, or absolute) ; "" empties it
@@ -1684,7 +1688,29 @@ json DebugServer::DescribeDevice(const IDevice* device, bool with_settings)
       settings.push_back(entry);
    }
    described["settings"] = settings;
+   json buttons = json::array();
+   const IDevice::Button* declared_buttons = nullptr;
+   const int nb_buttons = device->Buttons(&declared_buttons);
+   for (int i = 0; i < nb_buttons; i++)
+      buttons.push_back({ {"key", declared_buttons[i].key}, {"label", declared_buttons[i].label},
+                          {"help", declared_buttons[i].help != nullptr ? declared_buttons[i].help : ""} });
+   described["buttons"] = buttons;
    return described;
+}
+
+void DebugServer::HandlePressDeviceButton(const nlohmann::json& request)
+{
+   // {id, key} : a button the device declares (the HACK button of the M4 Board...), pressed by the emulation thread
+   // before its next instructions (while paused : when it runs again)
+   const std::string id = StringField(request, "id");
+   const std::string key = StringField(request, "key");
+   IDevice* device = emulation_->GetEngine()->GetMotherboard()->FindDevice(id);
+   if (device == nullptr || device->FindButton(key) == nullptr)
+      SendResponse({ {"error", "expected the id of a device and the key of one of its buttons"}, {"id", id}, {"key", key} });
+   else if (!emulation_->GetEngine()->PressDeviceButton(id, key))
+      SendResponse({ {"error", "button not taken"}, {"id", id}, {"key", key} });
+   else
+      SendResponse({ {"status", "ok"}, {"id", id}, {"key", key} });
 }
 
 void DebugServer::HandleSetDeviceSetting(const nlohmann::json& request)

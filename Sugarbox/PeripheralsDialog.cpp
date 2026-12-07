@@ -485,7 +485,8 @@ std::vector<IDevice*> PeripheralsDialog::PluggedDevices() const
    {
       if (device == nullptr || std::find(devices.begin(), devices.end(), device) != devices.end()) return;
       const IDevice::Setting* settings = nullptr;
-      if (device->Settings(&settings) > 0) devices.push_back(device);
+      const IDevice::Button* buttons = nullptr;
+      if (device->Settings(&settings) > 0 || device->Buttons(&buttons) > 0) devices.push_back(device);
    };
    for (int i = 0; i < board->GetExpansionPort()->NbDevices(); i++)
       add(board->GetExpansionPort()->Device(i));
@@ -509,8 +510,25 @@ void PeripheralsDialog::BuildSettings(const std::vector<IDevice*>& devices)
    for (IDevice* device : devices)
    {
       QLabel* title = new QLabel(QString("<b>%1</b>").arg(device->Name()));
-      grid->addWidget(title, row++, 0, 1, 4);
+      grid->addWidget(title, row, 0, 1, 3);
       const std::string id = device->Id();
+      // The buttons of the device, on its title row
+      const IDevice::Button* device_buttons = nullptr;
+      const int nb_buttons = device->Buttons(&device_buttons);
+      if (nb_buttons > 0)
+      {
+         QHBoxLayout* buttons = new QHBoxLayout();
+         for (int i = 0; i < nb_buttons; i++)
+         {
+            const std::string key = device_buttons[i].key;
+            QPushButton* button = new QPushButton(device_buttons[i].label);
+            button->setToolTip(device_buttons[i].help);
+            connect(button, &QPushButton::clicked, this, [this, id, key]() { PressDeviceButton(id, key); });
+            buttons->addWidget(button);
+         }
+         grid->addLayout(buttons, row, 3);
+      }
+      row++;
       const IDevice::Setting* settings = nullptr;
       const int count = device->Settings(&settings);
       for (int i = 0; i < count; i++)
@@ -628,6 +646,12 @@ void PeripheralsDialog::SetDeviceSetting(const std::string& id, const std::strin
    }
    message_->setText(ok ? QString() : QString("%1 : %2 not taken").arg(QString::fromStdString(key), QString::fromStdString(value)));
    Refresh();
+}
+
+void PeripheralsDialog::PressDeviceButton(const std::string& id, const std::string& key)
+{
+   const bool ok = emulation_->GetEngine()->PressDeviceButton(id, key);
+   message_->setText(ok ? QString() : QString("%1 : not available").arg(QString::fromStdString(key)));
 }
 
 void PeripheralsDialog::LoadSettingFile(const std::string& id, const std::string& key, const QString& filter, bool folder)

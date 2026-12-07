@@ -110,6 +110,7 @@ private:
    nlohmann::json DescribePeripherals();
    // What a device declares : description, category, machines (IDevice) ; with its settings and their values
    nlohmann::json DescribeDevice(const IDevice* device, bool with_settings);
+   void HandlePressDeviceButton(const nlohmann::json& request);
    void HandleSetDeviceSetting(const nlohmann::json& request);
    void HandleListDevices();
    void HandleGetDevice(const nlohmann::json& request);

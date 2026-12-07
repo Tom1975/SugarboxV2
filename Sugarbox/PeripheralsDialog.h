@@ -37,6 +37,7 @@ private:
    void RefreshAux();
    void RefreshSettings();
    void BuildSettings(const std::vector<IDevice*>& devices);
+   void PressDeviceButton(const std::string& id, const std::string& key);
    void SetDeviceSetting(const std::string& id, const std::string& key, const std::string& value);
    void LoadSettingFile(const std::string& id, const std::string& key, const QString& filter, bool folder);
    std::vector<IDevice*> PluggedDevices() const;

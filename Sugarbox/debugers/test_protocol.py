@@ -342,6 +342,27 @@ def test_device_setting_is_refused(emulator, payload):
     assert isinstance(get_pc(sock, reader), int)
 
 
+def test_device_buttons(emulator):
+    sock, reader = emulator
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "m4"})
+    assert [b["key"] for b in dev["buttons"]] == ["Hack"]
+    assert dev["buttons"][0]["label"] == "HACK"
+    # Queued for the emulation thread : a card not plugged ignores it
+    assert send(sock, reader, {"cmd": "pressDeviceButton", "id": "m4", "key": "Hack"}).get("status") == "ok"
+    assert isinstance(get_pc(sock, reader), int)
+
+
+@pytest.mark.parametrize("payload", [
+    {"cmd": "pressDeviceButton", "id": "m4", "key": "Reset"},
+    {"cmd": "pressDeviceButton", "id": "nodevice", "key": "Hack"},
+    {"cmd": "pressDeviceButton", "id": "m4"},
+], ids=["unknown_button", "unknown_device", "no_key"])
+def test_device_button_is_refused(emulator, payload):
+    sock, reader = emulator
+    assert "error" in send(sock, reader, payload)
+    assert isinstance(get_pc(sock, reader), int)
+
+
 def test_aux_socket_needs_a_plus(emulator):
     sock, reader = emulator
     plus = send(sock, reader, {"cmd": "listDevices"}).get("auxPresent")

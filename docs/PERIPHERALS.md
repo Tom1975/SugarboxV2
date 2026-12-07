@@ -249,7 +249,8 @@ the buffer the ROM points to at #FF02 (#E800 : size, command, data). C_CONFIG (#
 C_ROMCP write the page: the ROM keeps its variables there, kept across a reset of the CPC, not a power cycle.
 
 Settings: `SdCard` (host folder), `Rom` (the ROM file, `M4ROM.BIN` in the ROM folder: the ROM embedded in the firmware
-M4FIRM.BIN v2.0.8; a `M4ROM.BIN` at the root of the card replaces it at power on, as on the card), `RomSlot`.
+M4FIRM.BIN v2.0.8; a `M4ROM.BIN` at the root of the card replaces it at power on, as on the card), `RomSlot`,
+`NmiRom` (the hack menu, below).
 The M4 ROM puts itself in place of the cassette routines: `RUN"HELLO"` (a name without type also tries .BAS then
 .BIN), `SAVE"OUT"`, `CAT`, `|DIR`, `|LS`, `|CD,"games"`, `|ERA`, `|REN`, `|MKDIR`, `|COPYF`, `|DISC` (back to AMSDOS
 when the M4 is in ROM 6).
@@ -259,8 +260,10 @@ Modelled: C_OPEN (descriptors 1 / 2 as AMSDOS, 3-12 in "real mode", FatFs modes 
 up), C_SEEK, C_EOF, C_FTELL, C_FSIZE, C_DIRSETARGS (directory and '*' '?' pattern) and C_READDIR (short form for
 CAT / |DIR: "NAME    .EXT" + size, read only in bit 7 of the type, '>' + 16 characters for a directory; long form for
 |LS), C_CD (".." and paths, 255 for an unknown directory), C_GETPATH, C_FREE, C_ERASEFILE (wildcards), C_RENAME,
-C_MAKEDIR, C_COPYFILE, C_FSTAT, C_TIME (host clock), C_VERSION, C_CONFIG, C_ROMWRITE, C_ROMCP, C_M4OFF. Names: long
-names or their 8.3 aliases (as the Albireo), whatever the case.
+C_MAKEDIR, C_COPYFILE, C_COPYFILE2 (destination first), C_FSTAT, C_TIME (host clock), C_VERSION, C_CONFIG, C_ROMWRITE
+(address A0-A13, bank 0 the M4 ROM, 255 the NMI ROM), C_ROMCP, C_M4OFF. C_WRITE2 takes its 2 size bytes after the
+descriptor (C_WRITE: the data right after it). Names: long names or their 8.3 aliases (as the Albireo), whatever the
+case.
 
 ROM board of the card (`/M4/romconfig.bin`, `/M4/romslots.bin`, format of the M4 Extended User Manual): 32 slots of
 16 KB in the flash of the card, read at power on and by C_ROMSUPDATE (`|ROMUPD` after `|ROMUP` / `|ROMSET`); flag 2
@@ -268,7 +271,7 @@ ROM board of the card (`/M4/romconfig.bin`, `/M4/romslots.bin`, format of the M4
 creates them (no ROM). With a `romconfig.bin`, its M4 ROM number wins over the `RomSlot` setting (the setting note
 says so). The slots answer to "first ROM number" + slot on the same latch, the M4 ROM wins over a slot of its number;
 the lower ROM replacement (enabled, slot) drives ROMDIS on #0000-#3FFF while the lower ROM is enabled; C_ROMLOW
-switches it (2, hack menu: no ROM); C_ROMSOFF (`|ROMSOFF[,rom,reset]`) switches every ROM of the card off but one
+switches it (2: no ROM); C_ROMSOFF (`|ROMSOFF[,rom,reset]`) switches every ROM of the card off but one
 until the power is cut.
 
 DSK images are directories: `|CD,"GAME.DSK"` (and paths to it), `|CD,".."` or `|CD,"/"` to leave; `CAT`, `|DIR`,
@@ -277,13 +280,28 @@ SYSTEM and IBM (user 0, system files hidden); the image is read only at the file
 / C_WRITESECTOR (the BIOS sector calls of the M4 ROM) read and write its sectors, written back to the image file;
 C_DSKEXT (`|DSKX,"GAME.DSK","DEST"`) copies its files to a folder, one file per command.
 
+Hack menu (button `Hack` of the device: the HACK button of the card, or its web page; setting `NmiRom`, `M4NMI.BIN`
+in the ROM folder: nmirom.s of github M4Duke/m4hackmenu, embedded in M4FIRM.BIN v2.0.8). While its NMI ROM is not
+mapped, the card snoops the OUTs to the write-only registers (Gate Array pen, inks, RMR; RAM configuration; CRTC;
+ROM select; PPI ports and the PSG registers they write), decoded as the chips decode them, into the SNA header of the
+NMI ROM (#0100). The button pulls /NMI; on the /M1 of the NMI response the card maps the NMI ROM on #0000-#3FFF with
+ROMDIS and RAMDIS on the reads only (`MemoryWindow::ram_dis_on_writes` false: the pushes go to the RAM); C_RAMDISOFF
+releases RAMDIS, C_NMIOFF unmaps it at the next RMR write. The menu (Save / Load snapshot, dump size, pokes, memory,
+Resume) keeps the RAM in `/m4/tmp1.bin`: the card makes `/M4` when it is missing (refused without a card or on a
+write protected one). The menu resumes through a jumper at #FFF0 of the M4 ROM that selects the ROM of the program:
+a program with the upper ROM enabled (BASIC) resumes in that ROM and crashes (nmirom.s; a game with its ROMs off
+resumes from the copy of the jumper in RAM). PROVISIONAL (RealCpc README P25 bis): the mapping on the NMI response,
+RAMDIS on the reads only, the decode of the snooped OUTs, the PPI mode word not clearing the snooped ports, /RESET
+unmapping the NMI ROM, the button ignored while the menu runs.
+
 /RESET: C_M4OFF (`|M4ROMOFF`) and C_ROMSOFF with its reset flag reset the CPC through the connector
 (`ExpansionPort::PulseReset`, applied by the run loop after the current Z80 cycle; `Z80::Reset` drops a prefix being
 decoded). Saved states: the ROM page, the latch, the switches, the directory and the image, the open files (path and
-position, opened again), the flash of the slots (chunk DEVC).
+position, opened again), the flash of the slots, the NMI ROM with its snooped registers and its mapping (chunk DEVC,
+version 2; version 1 is read).
 
 Not modelled: WiFi and network commands (|NETSTAT: "WiFi not emulated", the others answer an error), C_SDREAD /
-C_SDWRITE (sector level of the card), NMI / hack menu (C_NMI, the NMI ROM), cartridges (|CTR / |CTRUP), DSK formats
+C_SDWRITE (sector level of the card), C_NMI, cartridges (|CTR / |CTRUP), DSK formats
 other than the AMSDOS ones (ROMDOS, PARADOS 80), the commands of the UniDOS M4 node it alone uses (#431B is there,
 #4344 and #4357 are not documented). PROVISIONAL (RealCpc README P25): the decoding of #FE00 / #FC00 on A15-A8 only
 (with an Albireo also plugged, its #FE80-#FE81 would add bytes to an M4 command), the response in place before the
@@ -405,6 +423,10 @@ Done:
   ROM socket table and DMP 2000 DIP switch are gone. DebugServer: `listDevices` / `getDevice` give `description`,
   `category`, `machines`, `worksHere`; `getDevice` adds `settings` (key, label, type, value, default, help, note,
   min / max, choices, filter); `setDeviceSetting {id, key, value}` (value: string, JSON boolean or integer).
+- Device buttons (`IDevice::Buttons` / `PressButton`: the HACK button of the M4 Board): SDL and Qt show them on the
+  device in the settings of the devices plugged; `EmulatorEngine::PressDeviceButton` queues the press for the
+  emulation thread (between two instructions). DebugServer: `getDevice` adds `buttons` (key, label, help),
+  `pressDeviceButton {id, key}`.
 
 ## 9. Steps
 

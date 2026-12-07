@@ -370,7 +370,8 @@ void PeripheralsWindow::DrawSettings()
    {
       if (device == nullptr || std::find(devices.begin(), devices.end(), device) != devices.end()) return;
       const IDevice::Setting* settings = nullptr;
-      if (device->Settings(&settings) > 0) devices.push_back(device);
+      const IDevice::Button* buttons = nullptr;
+      if (device->Settings(&settings) > 0 || device->Buttons(&buttons) > 0) devices.push_back(device);
    };
    for (int i = 0; i < board->GetExpansionPort()->NbDevices(); i++)
       add(board->GetExpansionPort()->Device(i));
@@ -387,6 +388,17 @@ void PeripheralsWindow::DrawSettings()
       ImGui::PushID(id.c_str());
       if (ImGui::TreeNodeEx(device->Name(), ImGuiTreeNodeFlags_DefaultOpen))
       {
+         // The buttons of the device
+         const IDevice::Button* buttons = nullptr;
+         const int nb_buttons = device->Buttons(&buttons);
+         for (int i = 0; i < nb_buttons; i++)
+         {
+            if (i > 0) ImGui::SameLine();
+            if (ImGui::Button(buttons[i].label))
+               message_ = emulation_->GetEngine()->PressDeviceButton(id, buttons[i].key) ? std::string()
+                                                                                          : std::string(buttons[i].key) + " : not available";
+            if (buttons[i].help != nullptr && buttons[i].help[0] != 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", buttons[i].help);
+         }
          const IDevice::Setting* settings = nullptr;
          const int count = device->Settings(&settings);
          const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
