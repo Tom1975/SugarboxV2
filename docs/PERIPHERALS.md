@@ -250,7 +250,7 @@ C_ROMCP write the page: the ROM keeps its variables there, kept across a reset o
 
 Settings: `SdCard` (host folder), `Rom` (the ROM file, `M4ROM.BIN` in the ROM folder: the ROM embedded in the firmware
 M4FIRM.BIN v2.0.8; a `M4ROM.BIN` at the root of the card replaces it at power on, as on the card), `RomSlot`,
-`NmiRom` (the hack menu, below).
+`NmiRom` (the hack menu, below), `Network` (the WiFi, below; off by default).
 The M4 ROM puts itself in place of the cassette routines: `RUN"HELLO"` (a name without type also tries .BAS then
 .BIN), `SAVE"OUT"`, `CAT`, `|DIR`, `|LS`, `|CD,"games"`, `|ERA`, `|REN`, `|MKDIR`, `|COPYF`, `|DISC` (back to AMSDOS
 when the M4 is in ROM 6).
@@ -300,7 +300,24 @@ decoded). Saved states: the ROM page, the latch, the switches, the directory and
 position, opened again), the flash of the slots, the NMI ROM with its snooped registers and its mapping (chunk DEVC,
 version 2; version 1 is read).
 
-Not modelled: WiFi and network commands (|NETSTAT: "WiFi not emulated", the others answer an error), C_SDREAD /
+WiFi (setting `Network`, off by default: with it on, the programs of the CPC reach the network of the host;
+`HostNetwork`, CPCCore: non-blocking TCP sockets, host name lookup, HTTP/1.0 GET, POSIX and Winsock). The NETAPI of
+m4info.txt (samples: github M4Duke/M4examples tcp.s, tcpserv.s): C_NETSOCKET (TCP sockets 1-4), C_NETCONNECT,
+C_NETSEND, C_NETRECV, C_NETCLOSE, C_NETBIND / C_NETLISTEN / C_NETACCEPT (the accepted connection takes the place of the
+listening socket; the host listens on 127.0.0.1 only, on the port asked), C_NETHOSTIP (socket 0). Their status is the
+socket structure the ROM points to at #FF06 (status, last command, bytes received waiting, IP and port of the peer),
+updated by the clock of the card every millisecond, as the microcontroller does. `|HTTPGET` (`@` silent, `>name`,
+the attachment name, `http://` removed; into the current directory) and `|HTTPMEM` (C_HTTPGETMEM, `offset=` as an HTTP
+Range, then C_COPYBUF): the ROM reads their response right after the command, so the card holds /WAIT on the OUT to
+#FC00 while a thread of the host downloads (the emulation goes on, the CPC waits). `|NETSTAT` (connected while the
+setting and the WiFi power are on: the IP of the host), C_NETRSSI (20), `|NETSET` / C_GETNETWORK (kept in
+`/M4/config.txt`, read at power on), `|WIFI` (C_WIFIPOW). Saved states keep the WiFi power, the configuration and the
+`|HTTPMEM` buffer; the sockets of the host are closed by a load. PROVISIONAL (RealCpc README P25 ter): the texts of
+|NETSTAT and |HTTPGET, the RSSI, the error status (240), status 3 once the data received is read, the accepted socket,
+the incoming connections on 127.0.0.1, /WAIT during the HTTP commands, the byte order of the addresses, the
+configuration file.
+
+Not modelled: the web interface of the card (cpcxfer, the remote control), C_UPGRADE, HTTPS, C_SDREAD /
 C_SDWRITE (sector level of the card), C_NMI, cartridges (|CTR / |CTRUP), DSK formats
 other than the AMSDOS ones (ROMDOS, PARADOS 80), the commands of the UniDOS M4 node it alone uses (#431B is there,
 #4344 and #4357 are not documented). PROVISIONAL (RealCpc README P25): the decoding of #FE00 / #FC00 on A15-A8 only
