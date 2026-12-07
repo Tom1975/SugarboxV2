@@ -311,9 +311,11 @@ the attachment name, `http://` removed; into the current directory) and `|HTTPME
 Range, then C_COPYBUF): the ROM reads their response right after the command, so the card holds /WAIT on the OUT to
 #FC00 while a thread of the host downloads (the emulation goes on, the CPC waits). `|NETSTAT` (connected while the
 setting and the WiFi power are on: the IP of the host), C_NETRSSI (20), `|NETSET` / C_GETNETWORK (kept in
-`/M4/config.txt`, read at power on), `|WIFI` (C_WIFIPOW). Saved states keep the WiFi power, the configuration and the
-`|HTTPMEM` buffer; the sockets of the host are closed by a load. PROVISIONAL (RealCpc README P25 ter): the texts of
-|NETSTAT and |HTTPGET, the RSSI, the error status (240), status 3 once the data received is read, the accepted socket,
+`/M4/config.txt` with the lines and defaults of the firmware, read at power on), `|WIFI` (C_WIFIPOW). Saved states keep the WiFi power, the configuration and the
+`|HTTPMEM` buffer; the sockets of the host are closed by a load. From the firmware v2.0.8 (strings of M4FIRM.BIN,
+request of ESPFIRM.BIN, |NETSTAT of M4ROM.s): the texts of |NETSTAT ("Idle.", ..., "Got IP a.b.c.d") and "Downloaded in
+n s", the HTTP request (HTTP/1.0, `User-Agent: m4`, no Range, no redirection), the address order of C_GETNETWORK.
+PROVISIONAL (RealCpc README P25 ter): the failure texts of |HTTPGET, a status other than 200, the RSSI, the error status (240), status 3 once the data received is read, the accepted socket,
 the incoming connections on 127.0.0.1, /WAIT during the HTTP commands, the byte order of the addresses, the
 configuration file.
 
