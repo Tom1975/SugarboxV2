@@ -92,8 +92,8 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 ### Other devices (candidates, to sort)
 
-- Sound: Amstrad SSA-1 and DK'tronics speech synthesisers (SP0256), AmDrum, MIDI interfaces.
-- Storage / modern: M4 Board (SD, Wi-Fi, ROMs), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
+- Sound: AmDrum, MIDI interfaces.
+- Storage / modern: USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
   Dobbertin HD20, 3.5" drive as drive B.
 - Memory: RAM expansions and ROM boards (8 or 4 bits decoded) are definition files (`DEVICES/*.json`, see
   `docs/PERIPHERALS.md`): one per real card to write, with its banks / sockets checked against its manual. Still to

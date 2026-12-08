@@ -353,6 +353,24 @@ other than the AMSDOS ones (ROMDOS, PARADOS 80), the commands of the UniDOS M4 n
 next instruction (no /WAIT), the real mode descriptors, the bytes 6-7 of the C_READ2 response, the size text of the
 directory entries, the error texts, the slot numbering, the DSK listing rules, the C_DSKEXT protocol.
 
+### Speech synthesisers (done)
+
+`SpeechSynthesiser.h`: the Amstrad SSA-1 and the DK'tronics speech synthesiser, both an SP0256-AL2 (`Sp0256.h`) the
+CPC drives by one port (MAME `cpc_ssa1.cpp`). SSA-1: A10, A4 and A0 decoded, all low (#FBEE, and #FAEE that its
+driver writes), the 8 data lines to the allophone address, read bit 7 SBY and bit 6 LRQ; its own 3.12 MHz resonator,
+a sample every 100 us. DK'tronics: #FBFE, data lines 0-5, read bit 7 LRQ (SBY not wired); the 4 MHz of the
+connector, a sample every 78 us (faster, higher voice). The speech goes to the SOUND pin of the connector.
+
+The SP0256 model (microsequencer, data format table, coefficient table, 12-pole filter, pulse / LFSR excitation) is
+the one of Joe Zbiciak (jzIntv, MAME `sp0256.cpp`, BSD-3-Clause, notice in `Sp0256.cpp`). Differences: the 8-bit
+output of the chip; a halted sequencer looks at the load buffer at each sample period (the model of Zbiciak ran its
+noise counter first, up to 6.4 ms late) and the filter rings out without excitation. The chip needs its internal ROM
+(setting `Rom`, SP0256-AL2.BIN, 2 KB, CRC32 B504AC15, from the al2.bin of Joe Zbiciak with the bits of each byte
+reversed; Microchip lets it be distributed with its copyright acknowledged): only the test fixtures have it
+(`UnitTests/ROM/SP0256-AL2.txt`); without it the chip says nothing. The
+16 KB ROM of the DK'tronics (its software, also on tape) is an ordinary ROM to put in a ROM board. PROVISIONAL
+(RealCpc README P27).
+
 ## 7. Configuration and state
 
 - Machine configuration: one list per connector, in chain order, each entry = device id + its settings
