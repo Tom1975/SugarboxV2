@@ -136,7 +136,8 @@ Signals: D0-D6, /STROBE, BUSY (PPI port B bit 6). The CPC side is a 74LS273 latc
 bits 0-6 on D0-D6, bit 7 on /STROBE through an inverter (bit 7 = 1: /STROBE low); the data pin D7 is grounded (the
 8 bits port of the Plus is not modelled yet). `PrinterPort` holds one `IPrinterDevice` (`Pins(data, strobe)`,
 `Busy()`); nothing plugged: BUSY pulled high. Devices: `IdlePrinter` (default: ready, output discarded, the former
-behaviour), `Dmp2000`, `Digiblaster` (DAC on D0-D6 + /STROBE, mixed as an external source of the `SoundMixer`).
+behaviour), `Dmp2000`, `Digiblaster` (DAC on D0-D6 + /STROBE, mixed as an external source of the `SoundMixer`; the v3 schematic:
+R-2R ladder with R16 = 10K, C1 100 nF as a high pass, setting `Volume` for the variable resistor RV1).
 
 Printer output, user's choice:
 - **text**: decoded content (characters, line feeds, form feeds), control codes dropped;
