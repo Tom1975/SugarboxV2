@@ -58,11 +58,8 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 ### Expansions
 
-- [ ] HackIt (Siren Software, "Le Hacker" V7, ROM kept in CPCCore): hardware to clarify before modelling it. The
-  ROM is a 16 KB foreground upper ROM with no NMI handler (text at #0066, no RETN, no port of its own); CPCWiki
-  describes a sideways ROM, an enable switch and a reset button, while a red NMI button is remembered. Needs the
-  manual, a photo of the board or the board itself. *(information)* Also: `HackItV7.rom` is a text copy of the
-  C array, not the binary image.
+- [ ] HackIt: the bits of the ROM number its comparator decodes and its default number (modelled: 8 bits, ROM 0).
+  *(information: the schematic of Jose Leandro on CPCWiki, or the board; RealCpc README P28)*
 
 ## 2. Peripherals
 
@@ -74,9 +71,13 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   /BUSRQ, memory write and every /M1 seen by the cards (only the /M1 of the NMI response is forwarded), memory
   windows finer than 16 KB.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
-- [ ] Device description: compatible machines (464 / 6128 / Plus), category, settings declared by the device
-  (ROM file, switches, SD folder...) and read / written generically by the machine settings.
-- [ ] Host interfaces still to define: storage (SD card, USB key), serial line.
+- [ ] Host interfaces still to define: serial line.
+- [ ] M4 Board: web interface of the card (cpcxfer, remote control), incoming connections from the network of the host (not only 127.0.0.1), C_NMI, cartridges (|CTR), C_SDREAD / C_SDWRITE, ROMDOS / PARADOS DSK images, commands of the UniDOS M4 node
+- [ ] SYMBiFACE II: its 512 KB of rewritable ROM (#FD17 window at #4000, #FD11, the ROMs shown by default) once its
+  documentation is read; the battery RAM of the clock and the ROMs kept between sessions; RS-IDE (.hdf) images.
+  *(information: the CPCWiki pages of the board)*
+- [ ] Multiface II: its STOP button as a device button (as the HACK button of the M4 Board)
+- [ ] Albireo: UART of the 1.x cards; check the PROVISIONAL values (P24, P26) on a real card.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.
 
@@ -86,17 +87,17 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   (expansion, printer, joystick, tape, drive B); plugged devices shown as a chain.
 - [ ] Catalogue by category (sound, storage, memory, input, communication), our own illustration, compatibility.
 - [ ] Warnings: two devices decoding the same addresses, device not available on the selected machine.
-- [ ] Device settings generated from the settings each device declares (no hand-written dialog per device).
 - [ ] Status bar: activity LEDs of the next devices (SD access, sound), light gun crosshair.
 - [ ] Profiles ("Demos: PlayCity + Digiblaster"), possibly associated with a medium (a DSK asks for a device).
 
 ### Other devices (candidates, to sort)
 
-- Sound: Amstrad SSA-1 and DK'tronics speech synthesisers (SP0256), AmDrum, MIDI interfaces.
-- Storage / modern: M4 Board (SD, Wi-Fi, ROMs), Albireo (USB, CH376), USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
+- Sound: AmDrum, MIDI interfaces.
+- Storage / modern: USIfAC,
   Dobbertin HD20, 3.5" drive as drive B.
-- Memory: X-Mem, DK'tronics Silicon Disc, Vortex RAM (non-standard mapping), RAM boards; ROM boards decoding
-  4 bits only.
+- Memory: RAM expansions and ROM boards (8 or 4 bits decoded) are definition files (`DEVICES/*.json`, see
+  `docs/PERIPHERALS.md`): one per real card to write, with its banks / sockets checked against its manual. Still to
+  model: X-Mem (RAM and ROM on one card), DK'tronics Silicon Disc (battery), Vortex RAM (non-standard mapping).
 - Input: light pen button (wiring to find), Kempston mouse, Multiplay,
   two-button joystick.
 - Communication / misc: RS232 interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers

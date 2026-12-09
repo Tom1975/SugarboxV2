@@ -94,7 +94,7 @@ namespace
       void UpdateStatistics();
       void RenderFrame();
       // AMX Mouse on the joystick port : the host mouse, captured by a click on the CPC screen (Ctrl+Alt releases it)
-      AmxMouse* PluggedAmxMouse();
+      IHostMouse* PluggedMouse();
       void HandleMouse(const SDL_Event& event);
       void ReleaseMouse();
       void StartDebugServer();
@@ -129,6 +129,7 @@ namespace
       bool mouse_captured_ = false;
       bool pen_pressed_ = false;
       float mouse_rest_x_ = 0.0f;
+      float wheel_rest_ = 0.0f;
       float mouse_rest_y_ = 0.0f;
       unsigned char mouse_buttons_ = 0;
       // A frame of the emulation waits to be shown
@@ -456,11 +457,9 @@ namespace
       }
    }
 
-   AmxMouse* SugarboxSDL::PluggedAmxMouse()
+   IHostMouse* SugarboxSDL::PluggedMouse()
    {
-      Motherboard* board = emulation_.GetEngine()->GetMotherboard();
-      AmxMouse* mouse = board->GetAmxMouse();
-      return (board->GetJoystickPort()->Device(JoystickPort::kCom1) == mouse) ? mouse : nullptr;
+      return emulation_.GetEngine()->GetMotherboard()->PluggedMouse();
    }
 
    void SugarboxSDL::ReleaseMouse()
@@ -469,7 +468,7 @@ namespace
       mouse_captured_ = false;
       SDL_SetWindowRelativeMouseMode(window_, false);
       mouse_buttons_ = 0;
-      if (AmxMouse* mouse = PluggedAmxMouse()) mouse->HostButtons(0);
+      if (IHostMouse* mouse = PluggedMouse()) mouse->HostButtons(0);
    }
 
    void SugarboxSDL::HandleMouse(const SDL_Event& event)
@@ -540,7 +539,7 @@ namespace
          pen_pressed_ = false;
       }
 
-      AmxMouse* mouse = PluggedAmxMouse();
+      IHostMouse* mouse = PluggedMouse();
       if (mouse == nullptr)
       {
          ReleaseMouse();
@@ -562,15 +561,16 @@ namespace
             {
                mouse_captured_ = true;
                mouse_rest_x_ = mouse_rest_y_ = 0.0f;
+               wheel_rest_ = 0.0f;
                SDL_SetWindowRelativeMouseMode(window_, true);
-               ui_.Notify("AMX Mouse : the mouse goes to the CPC (Ctrl+Alt to release it)");
+               ui_.Notify(std::string(mouse->MouseName()) + " : the mouse goes to the CPC (Ctrl+Alt to release it)");
             }
             break;
          }
          unsigned char bit = 0;
-         if (event.button.button == SDL_BUTTON_LEFT) bit = AmxMouse::kLeftButton;
-         else if (event.button.button == SDL_BUTTON_RIGHT) bit = AmxMouse::kRightButton;
-         else if (event.button.button == SDL_BUTTON_MIDDLE) bit = AmxMouse::kMiddleButton;
+         if (event.button.button == SDL_BUTTON_LEFT) bit = IHostMouse::kLeftButton;
+         else if (event.button.button == SDL_BUTTON_RIGHT) bit = IHostMouse::kRightButton;
+         else if (event.button.button == SDL_BUTTON_MIDDLE) bit = IHostMouse::kMiddleButton;
          if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) mouse_buttons_ |= bit;
          else mouse_buttons_ &= static_cast<unsigned char>(~bit);
          mouse->HostButtons(mouse_buttons_);
@@ -589,6 +589,17 @@ namespace
          mouse_rest_x_ -= dx;
          mouse_rest_y_ -= dy;
          if (dx != 0 || dy != 0) mouse->HostMove(dx, dy);
+         break;
+      }
+
+      case SDL_EVENT_MOUSE_WHEEL:
+      {
+         if (!mouse_captured_ || event.wheel.windowID != main_window) break;
+         // Notches, fractions from fine wheels gathered
+         wheel_rest_ += event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+         const int notches = static_cast<int>(wheel_rest_);
+         wheel_rest_ -= static_cast<float>(notches);
+         if (notches != 0) mouse->HostWheel(notches);
          break;
       }
 

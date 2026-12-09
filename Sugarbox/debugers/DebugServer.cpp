@@ -920,6 +920,14 @@ void DebugServer::HandleCommand(nlohmann::json& request)
    {
       HandleUnplugDevice(request);
    }
+   else if (cmd == "setDeviceSetting")
+   {
+      HandleSetDeviceSetting(request);
+   }
+   else if (cmd == "pressDeviceButton")
+   {
+      HandlePressDeviceButton(request);
+   }
    else if (cmd == "setRomBoardSocket")
    {
       // A ROM file in a socket of the ROM board (relative to the ROM directory, or absolute) ; "" empties it
@@ -1611,11 +1619,11 @@ nlohmann::json DebugServer::DescribePeripherals()
    json catalog;
    json expansion = json::array();
    for (IExpansionDevice* device : board->ExpansionCatalog())
-      expansion.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+      expansion.push_back(DescribeDevice(device, false));
    catalog[kConnectorExpansion] = expansion;
    json printers = json::array();
    for (IPrinterDevice* device : board->PrinterCatalog())
-      printers.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+      printers.push_back(DescribeDevice(device, false));
    catalog[kConnectorPrinter] = printers;
    // Per common pin : COM1, COM2
    json joystick_catalog = json::array();
@@ -1623,16 +1631,120 @@ nlohmann::json DebugServer::DescribePeripherals()
    {
       json devices = json::array();
       for (IJoystickDevice* device : board->JoystickCatalog(common))
-         devices.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+         devices.push_back(DescribeDevice(device, false));
       joystick_catalog.push_back(devices);
    }
    catalog[kConnectorJoystick] = joystick_catalog;
    json aux_catalog = json::array();
    for (IAuxDevice* device : board->AuxCatalog())
-      aux_catalog.push_back({ {"id", device->Id()}, {"name", device->Name()} });
+      aux_catalog.push_back(DescribeDevice(device, false));
    catalog[kConnectorAux] = aux_catalog;
 
    return { {"plugged", plugged}, {"catalog", catalog}, {"auxPresent", emulation_->GetEngine()->IsPLUS()} };
+}
+
+json DebugServer::DescribeDevice(const IDevice* device, bool with_settings)
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   json machines = json::array();
+   for (int type = 0; type < IDevice::kNbMachines; type++)
+      if (device->WorksWith(type)) machines.push_back(IDevice::MachineName(type));
+   json described = { {"id", device->Id()}, {"name", device->Name()}, {"description", device->Description()},
+                      {"category", IDevice::CategoryName(device->GetCategory())}, {"machines", machines},
+                      {"worksHere", board->WorksHere(device)} };
+   if (!with_settings) return described;
+
+   static const char* kTypes[] = { "bool", "integer", "choice", "file", "folder", "image" };
+   json settings = json::array();
+   const IDevice::Setting* declared = nullptr;
+   const int count = device->Settings(&declared);
+   for (int i = 0; i < count; i++)
+   {
+      const IDevice::Setting& setting = declared[i];
+      json entry = { {"key", setting.key}, {"label", setting.label}, {"type", kTypes[static_cast<int>(setting.type)]},
+                     {"value", device->GetSetting(setting.key)}, {"default", setting.default_value},
+                     {"help", setting.help != nullptr ? setting.help : ""}, {"note", device->SettingNote(setting.key)} };
+      if (setting.type == IDevice::Setting::Type::Integer)
+      {
+         entry["min"] = setting.min;
+         entry["max"] = setting.max;
+      }
+      if (setting.type == IDevice::Setting::Type::Choice)
+      {
+         json choices = json::array();
+         const std::string list = setting.choices != nullptr ? setting.choices : "";
+         size_t start = 0;
+         while (start < list.size())
+         {
+            size_t end = list.find('|', start);
+            if (end == std::string::npos) end = list.size();
+            if (end > start) choices.push_back(list.substr(start, end - start));
+            start = end + 1;
+         }
+         entry["choices"] = choices;
+      }
+      if (setting.type == IDevice::Setting::Type::File || setting.type == IDevice::Setting::Type::Image)
+         entry["filter"] = setting.filter != nullptr ? setting.filter : "";
+      settings.push_back(entry);
+   }
+   described["settings"] = settings;
+   json buttons = json::array();
+   const IDevice::Button* declared_buttons = nullptr;
+   const int nb_buttons = device->Buttons(&declared_buttons);
+   for (int i = 0; i < nb_buttons; i++)
+      buttons.push_back({ {"key", declared_buttons[i].key}, {"label", declared_buttons[i].label},
+                          {"help", declared_buttons[i].help != nullptr ? declared_buttons[i].help : ""} });
+   described["buttons"] = buttons;
+   return described;
+}
+
+void DebugServer::HandlePressDeviceButton(const nlohmann::json& request)
+{
+   // {id, key} : a button the device declares (the HACK button of the M4 Board...), pressed by the emulation thread
+   // before its next instructions (while paused : when it runs again)
+   const std::string id = StringField(request, "id");
+   const std::string key = StringField(request, "key");
+   IDevice* device = emulation_->GetEngine()->GetMotherboard()->FindDevice(id);
+   if (device == nullptr || device->FindButton(key) == nullptr)
+      SendResponse({ {"error", "expected the id of a device and the key of one of its buttons"}, {"id", id}, {"key", key} });
+   else if (!emulation_->GetEngine()->PressDeviceButton(id, key))
+      SendResponse({ {"error", "button not taken"}, {"id", id}, {"key", key} });
+   else
+      SendResponse({ {"status", "ok"}, {"id", id}, {"key", key} });
+}
+
+void DebugServer::HandleSetDeviceSetting(const nlohmann::json& request)
+{
+   // {id, key, value} : value as a string ("1", "12", "MyRom.rom"), or a JSON boolean / integer
+   const std::string id = StringField(request, "id");
+   const std::string key = StringField(request, "key");
+   auto value_it = request.find("value");
+   std::string value;
+   bool valid = value_it != request.end();
+   if (valid && value_it->is_string()) value = value_it->get<std::string>();
+   else if (valid && value_it->is_boolean()) value = value_it->get<bool>() ? "1" : "0";
+   else if (valid && value_it->is_number_integer()) value = std::to_string(value_it->get<long long>());
+   else valid = false;
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   IDevice* device = board->FindDevice(id);
+   if (device == nullptr || key.empty() || !valid)
+   {
+      SendResponse({ {"error", "expected the id of a device, a key and a value"}, {"id", id} });
+      return;
+   }
+   if (device->FindSetting(key) == nullptr)
+   {
+      SendResponse({ {"error", "unknown setting"}, {"id", id}, {"key", key} });
+      return;
+   }
+   if (!emulation_->GetEngine()->SetDeviceSetting(id, key, value))
+   {
+      SendResponse({ {"error", "value not taken"}, {"id", id}, {"key", key}, {"value", value},
+                     {"current", device->GetSetting(key)} });
+      return;
+   }
+   SendResponse({ {"status", "ok"}, {"id", id}, {"key", key}, {"value", device->GetSetting(key)},
+                  {"note", device->SettingNote(key)} });
 }
 
 void DebugServer::HandleListDevices()
@@ -1752,6 +1864,10 @@ void DebugServer::HandleGetDevice(const nlohmann::json& request)
       SendResponse({ {"error", "unknown device"}, {"id", id} });
       return;
    }
+   // What the device declares, and its settings
+   const json described = DescribeDevice(board->FindDevice(id), true);
+   for (const auto& item : described.items())
+      resp[item.key()] = item.value();
    resp["status"] = "ok";
    SendResponse(resp);
 }

@@ -8,14 +8,26 @@ namespace
    // Item data : the identifier of the device
    const int kIdRole = Qt::UserRole;
 
-   QString Summary(const std::string& id)
+   // Tooltip of a device : its description, its category, and the machines it works with when not this one
+   QString Summary(Motherboard* board, const IDevice* device)
    {
-      if (id == "playcity") return "2 x YMZ294, Z84C30 CTC (#F880-#F98x)";
-      if (id == "multiface2") return "8 KB ROM, 8 KB RAM, STOP button";
-      if (id == "rom_board") return "16 sockets of upper ROMs, selected by #DFxx (ROMDIS)";
-      if (id == "lightpen") return "LPEN -> CRTC R16 / R17 ; click on the CPC screen to press the pen (hold to draw)";
-      if (id == "magnum_phaser") return "Light gun : LPEN -> CRTC R16 / R17 while the trigger (click) is held";
-      return QString();
+      if (device == nullptr) return QString();
+      QString text = QString("%1\n(%2)").arg(device->Description(), IDevice::CategoryName(device->GetCategory()));
+      if (!board->WorksHere(device))
+      {
+         QStringList machines;
+         for (int type = 0; type < IDevice::kNbMachines; type++)
+            if (device->WorksWith(type)) machines << IDevice::MachineName(type);
+         text += "\nNot for this machine : " + machines.join(", ");
+      }
+      return text;
+   }
+
+   // File patterns of a declaration ("*.rom;*.bin") as a Qt filter
+   QString FileFilter(const char* patterns)
+   {
+      const QString list = QString(patterns != nullptr ? patterns : "").replace(';', ' ');
+      return list.isEmpty() ? QString("All files (*)") : QString("%1;;All files (*)").arg(list);
    }
 
    // Drop of a card of the catalogue on the chain : plugged there
@@ -94,30 +106,6 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    expansion_layout->addLayout(multiface, 2, 0, 1, 3);
    layout->addWidget(expansion);
 
-   // ROM board sockets
-   rom_board_ = new QGroupBox("ROM board sockets", this);
-   QVBoxLayout* rom_layout = new QVBoxLayout(rom_board_);
-   rom_layout->addWidget(new QLabel("A filled socket takes the place of the ROM of the CPC with that number (reset to run its init)."));
-   sockets_ = new QTableWidget(RomBoard::kNbSockets, 3);
-   sockets_->setHorizontalHeaderLabels({ "#", "ROM", "File" });
-   sockets_->verticalHeader()->setVisible(false);
-   sockets_->setSelectionBehavior(QAbstractItemView::SelectRows);
-   sockets_->setSelectionMode(QAbstractItemView::SingleSelection);
-   sockets_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-   sockets_->horizontalHeader()->setStretchLastSection(true);
-   connect(sockets_, &QTableWidget::cellDoubleClicked, this, [this]() { LoadRomSocket(); });
-   rom_layout->addWidget(sockets_);
-   QHBoxLayout* rom_buttons = new QHBoxLayout();
-   QPushButton* load_rom = new QPushButton("Load...");
-   QPushButton* empty_rom = new QPushButton("Empty");
-   connect(load_rom, &QPushButton::clicked, this, [this]() { LoadRomSocket(); });
-   connect(empty_rom, &QPushButton::clicked, this, [this]() { EmptyRomSocket(); });
-   rom_buttons->addWidget(load_rom);
-   rom_buttons->addWidget(empty_rom);
-   rom_buttons->addStretch();
-   rom_layout->addLayout(rom_buttons);
-   layout->addWidget(rom_board_);
-
    // Printer port
    QGroupBox* printer = new QGroupBox("Printer port", this);
    QVBoxLayout* printer_layout = new QVBoxLayout(printer);
@@ -133,13 +121,6 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    dmp_panel_ = new QWidget();
    QVBoxLayout* dmp = new QVBoxLayout(dmp_panel_);
    dmp->setContentsMargins(0, 0, 0, 0);
-   auto_line_feed_ = new QCheckBox("Line feed after each carriage return (DIP switch)");
-   connect(auto_line_feed_, &QCheckBox::toggled, this, [this](bool on)
-   {
-      if (refreshing_) return;
-      const Emulation::CommandLock lock(emulation_);
-      Board()->GetDmp2000()->SetAutoLineFeed(on);
-   });
    printed_ = new QLabel();
    text_ = new QPlainTextEdit();
    text_->setReadOnly(true);
@@ -159,7 +140,6 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    output->addWidget(save_pdf_);
    output->addWidget(new_paper_);
    output->addStretch();
-   dmp->addWidget(auto_line_feed_);
    dmp->addWidget(printed_);
    dmp->addLayout(output);
    dmp->addWidget(text_);
@@ -207,6 +187,17 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    layout->addWidget(joystick);
    layout->addWidget(aux_group_);
 
+   // Settings of the devices plugged, from their declarations
+   settings_group_ = new QGroupBox("Settings of the devices plugged", this);
+   QVBoxLayout* settings_layout = new QVBoxLayout(settings_group_);
+   QScrollArea* scroll = new QScrollArea();
+   scroll->setWidgetResizable(true);
+   scroll->setMinimumHeight(120);
+   settings_ = new QWidget();
+   scroll->setWidget(settings_);
+   settings_layout->addWidget(scroll);
+   layout->addWidget(settings_group_);
+
    // Default of the machine
    QHBoxLayout* defaults = new QHBoxLayout();
    QPushButton* keep = new QPushButton("Keep as the default of this machine");
@@ -242,10 +233,10 @@ void PeripheralsDialog::Refresh()
    if (emulation_ == nullptr) return;
    refreshing_ = true;
    RefreshExpansion();
-   RefreshRomBoard();
    RefreshPrinter();
    RefreshJoystick();
    RefreshAux();
+   RefreshSettings();
    refreshing_ = false;
 }
 
@@ -270,14 +261,16 @@ void PeripheralsDialog::RefreshExpansion()
          IExpansionDevice* device = board->FindExpansionDevice(id);
          QListWidgetItem* item = new QListWidgetItem(device != nullptr ? device->Name() : id.c_str(), chain_);
          item->setData(kIdRole, QString::fromStdString(id));
-         item->setToolTip(Summary(id));
+         item->setToolTip(Summary(board, device));
+         if (!board->WorksHere(device)) item->setForeground(Qt::darkRed);
       }
       for (IExpansionDevice* device : board->ExpansionCatalog())
       {
          if (std::find(chain.begin(), chain.end(), device->Id()) != chain.end()) continue;
          QListWidgetItem* item = new QListWidgetItem(device->Name(), catalog_);
          item->setData(kIdRole, QString(device->Id()));
-         item->setToolTip(Summary(device->Id()));
+         item->setToolTip(Summary(board, device));
+         if (!board->WorksHere(device)) item->setForeground(Qt::gray);
       }
    }
 
@@ -327,61 +320,6 @@ void PeripheralsDialog::SetChain(const std::vector<std::string>& chain)
 }
 
 ///////////////////////////////////////////////////
-// ROM board
-
-void PeripheralsDialog::RefreshRomBoard()
-{
-   RomBoard* roms = Board()->GetRomBoard();
-   const bool plugged = Board()->GetExpansionPort()->IsPlugged(roms);
-   rom_board_->setVisible(plugged);
-   if (!plugged) return;
-   for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
-   {
-      const QString number = QString::number(socket) + (roms->Latch() == socket ? " *" : "");
-      const QString name = roms->IsFilled(socket) ? QString::fromStdString(roms->RomName(socket).empty() ? "(no name)" : roms->RomName(socket)) : "empty";
-      const QString file = QString::fromStdString(std::filesystem::u8path(roms->Source(socket)).filename().u8string());
-      const QString texts[3] = { number, name, file };
-      for (int column = 0; column < 3; column++)
-      {
-         QTableWidgetItem* item = sockets_->item(socket, column);
-         if (item == nullptr)
-         {
-            item = new QTableWidgetItem();
-            sockets_->setItem(socket, column, item);
-         }
-         if (item->text() != texts[column]) item->setText(texts[column]);
-      }
-      sockets_->item(socket, 2)->setToolTip(QString::fromStdString(roms->Source(socket)));
-   }
-}
-
-void PeripheralsDialog::LoadRomSocket()
-{
-   const int socket = sockets_->currentRow();
-   if (socket < 0) return;
-   const QString path = QFileDialog::getOpenFileName(this, QString("ROM for the socket %1").arg(socket), QString(), "ROM (*.rom *.bin);;All files (*)");
-   if (path.isEmpty()) return;
-   bool loaded = false;
-   {
-      const Emulation::CommandLock lock(emulation_);
-      loaded = emulation_->GetEngine()->LoadRomBoardSocket(socket, path.toUtf8().toStdString());
-   }
-   message_->setText(loaded ? QString() : "Could not read " + path);
-   Refresh();
-}
-
-void PeripheralsDialog::EmptyRomSocket()
-{
-   const int socket = sockets_->currentRow();
-   if (socket < 0) return;
-   {
-      const Emulation::CommandLock lock(emulation_);
-      emulation_->GetEngine()->LoadRomBoardSocket(socket, "");
-   }
-   Refresh();
-}
-
-///////////////////////////////////////////////////
 // Printer port
 
 void PeripheralsDialog::RefreshPrinter()
@@ -403,7 +341,6 @@ void PeripheralsDialog::RefreshPrinter()
    dmp_panel_->setVisible(plugged == dmp);
    if (plugged == dmp)
    {
-      auto_line_feed_->setChecked(dmp->AutoLineFeed());
       const std::string text = dmp->Text();
       size_t pages = 0;
       for (const auto& page : dmp->Pages())
@@ -520,9 +457,7 @@ void PeripheralsDialog::KeepAsDefault()
    settings->SetJoystickDevice(0, board->GetJoystickDeviceId(0));
    settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
    settings->SetAuxDevice(board->GetAuxDeviceId());
-   settings->SetDmp2000AutoLineFeed(board->GetDmp2000()->AutoLineFeed());
-   for (int socket = 0; socket < RomBoard::kNbSockets; socket++)
-      settings->SetRomBoardSocket(socket, board->GetRomBoard()->Source(socket));
+   emulation_->GetEngine()->StoreDeviceSettings();
    message_->setText(settings->Save() ? "Saved in the machine settings." : "The machine settings could not be saved.");
 }
 
@@ -536,4 +471,193 @@ void PeripheralsDialog::BackToDefault()
    message_->clear();
    chain_->clear();
    Refresh();
+}
+
+///////////////////////////////////////////////////
+// Settings of the devices plugged
+
+std::vector<IDevice*> PeripheralsDialog::PluggedDevices() const
+{
+   // Each device once, in the order of the connectors : expansion chain, printer, joysticks, AUX
+   Motherboard* board = Board();
+   std::vector<IDevice*> devices;
+   auto add = [&devices](IDevice* device)
+   {
+      if (device == nullptr || std::find(devices.begin(), devices.end(), device) != devices.end()) return;
+      const IDevice::Setting* settings = nullptr;
+      const IDevice::Button* buttons = nullptr;
+      if (device->Settings(&settings) > 0 || device->Buttons(&buttons) > 0) devices.push_back(device);
+   };
+   for (int i = 0; i < board->GetExpansionPort()->NbDevices(); i++)
+      add(board->GetExpansionPort()->Device(i));
+   add(board->GetPrinterPort()->Device());
+   for (int common = 0; common < 2; common++)
+      add(board->GetJoystickPort()->Device(common));
+   add(board->GetAuxPort()->Device());
+   return devices;
+}
+
+void PeripheralsDialog::BuildSettings(const std::vector<IDevice*>& devices)
+{
+   settings_devices_ = devices;
+   setting_rows_.clear();
+   delete settings_->layout();
+   for (QWidget* child : settings_->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+      delete child;
+
+   QGridLayout* grid = new QGridLayout(settings_);
+   int row = 0;
+   for (IDevice* device : devices)
+   {
+      QLabel* title = new QLabel(QString("<b>%1</b>").arg(device->Name()));
+      grid->addWidget(title, row, 0, 1, 3);
+      const std::string id = device->Id();
+      // The buttons of the device, on its title row
+      const IDevice::Button* device_buttons = nullptr;
+      const int nb_buttons = device->Buttons(&device_buttons);
+      if (nb_buttons > 0)
+      {
+         QHBoxLayout* buttons = new QHBoxLayout();
+         for (int i = 0; i < nb_buttons; i++)
+         {
+            const std::string key = device_buttons[i].key;
+            QPushButton* button = new QPushButton(device_buttons[i].label);
+            button->setToolTip(device_buttons[i].help);
+            connect(button, &QPushButton::clicked, this, [this, id, key]() { PressDeviceButton(id, key); });
+            buttons->addWidget(button);
+         }
+         grid->addLayout(buttons, row, 3);
+      }
+      row++;
+      const IDevice::Setting* settings = nullptr;
+      const int count = device->Settings(&settings);
+      for (int i = 0; i < count; i++)
+      {
+         const IDevice::Setting& setting = settings[i];
+         const std::string key = setting.key;
+         QLabel* label = new QLabel(setting.label);
+         label->setToolTip(setting.help);
+         QLabel* note = new QLabel();
+         QWidget* value = nullptr;
+         switch (setting.type)
+         {
+         case IDevice::Setting::Type::Bool:
+         {
+            QCheckBox* box = new QCheckBox();
+            connect(box, &QCheckBox::toggled, this, [this, id, key](bool on) { SetDeviceSetting(id, key, on ? "1" : "0"); });
+            value = box;
+            break;
+         }
+         case IDevice::Setting::Type::Integer:
+         {
+            QSpinBox* spin = new QSpinBox();
+            spin->setRange(setting.min, setting.max);
+            connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, id, key](int v) { SetDeviceSetting(id, key, std::to_string(v)); });
+            value = spin;
+            break;
+         }
+         case IDevice::Setting::Type::Choice:
+         {
+            QComboBox* combo = new QComboBox();
+            combo->addItems(QString(setting.choices != nullptr ? setting.choices : "").split('|', Qt::SkipEmptyParts));
+            connect(combo, QOverload<int>::of(&QComboBox::activated), this, [this, id, key, combo](int)
+            {
+               SetDeviceSetting(id, key, combo->currentText().toStdString());
+            });
+            value = combo;
+            break;
+         }
+         case IDevice::Setting::Type::File:
+         case IDevice::Setting::Type::Folder:
+         case IDevice::Setting::Type::Image:
+         {
+            QLineEdit* line = new QLineEdit();
+            line->setReadOnly(true);
+            value = line;
+            const bool folder = (setting.type == IDevice::Setting::Type::Folder);
+            QPushButton* load = new QPushButton(folder ? "Choose..." : "Load...");
+            QPushButton* remove = new QPushButton("Remove");
+            const QString filter = FileFilter(setting.filter);
+            connect(load, &QPushButton::clicked, this, [this, id, key, filter, folder]() { LoadSettingFile(id, key, filter, folder); });
+            connect(remove, &QPushButton::clicked, this, [this, id, key]() { SetDeviceSetting(id, key, ""); });
+            QHBoxLayout* buttons = new QHBoxLayout();
+            buttons->addWidget(load);
+            buttons->addWidget(remove);
+            grid->addLayout(buttons, row, 3);
+            break;
+         }
+         }
+         value->setToolTip(setting.help);
+         grid->addWidget(label, row, 0);
+         grid->addWidget(value, row, 1);
+         grid->addWidget(note, row, 2);
+         setting_rows_.push_back({ device, key, setting.type, value, note });
+         row++;
+      }
+   }
+   grid->setColumnStretch(1, 1);
+   grid->setRowStretch(row, 1);
+}
+
+void PeripheralsDialog::RefreshSettings()
+{
+   const std::vector<IDevice*> devices = PluggedDevices();
+   settings_group_->setVisible(!devices.empty());
+   if (devices != settings_devices_) BuildSettings(devices);
+
+   for (const SettingRow& row : setting_rows_)
+   {
+      const QString value = QString::fromStdString(row.device->GetSetting(row.key));
+      const QSignalBlocker blocker(row.value);
+      switch (row.type)
+      {
+      case IDevice::Setting::Type::Bool:
+         static_cast<QCheckBox*>(row.value)->setChecked(value == "1");
+         break;
+      case IDevice::Setting::Type::Integer:
+         if (!row.value->hasFocus()) static_cast<QSpinBox*>(row.value)->setValue(value.toInt());
+         break;
+      case IDevice::Setting::Type::Choice:
+         static_cast<QComboBox*>(row.value)->setCurrentText(value);
+         break;
+      case IDevice::Setting::Type::File:
+      case IDevice::Setting::Type::Folder:
+      case IDevice::Setting::Type::Image:
+      {
+         QLineEdit* line = static_cast<QLineEdit*>(row.value);
+         const QString name = QString::fromStdString(std::filesystem::u8path(value.toStdString()).filename().u8string());
+         if (line->text() != name) line->setText(name);
+         line->setToolTip(value);
+         break;
+      }
+      }
+      const QString note = QString::fromStdString(row.device->SettingNote(row.key));
+      if (row.note->text() != note) row.note->setText(note);
+   }
+}
+
+void PeripheralsDialog::SetDeviceSetting(const std::string& id, const std::string& key, const std::string& value)
+{
+   if (refreshing_) return;
+   bool ok = false;
+   {
+      const Emulation::CommandLock lock(emulation_);
+      ok = emulation_->GetEngine()->SetDeviceSetting(id, key, value);
+   }
+   message_->setText(ok ? QString() : QString("%1 : %2 not taken").arg(QString::fromStdString(key), QString::fromStdString(value)));
+   Refresh();
+}
+
+void PeripheralsDialog::PressDeviceButton(const std::string& id, const std::string& key)
+{
+   const bool ok = emulation_->GetEngine()->PressDeviceButton(id, key);
+   message_->setText(ok ? QString() : QString("%1 : not available").arg(QString::fromStdString(key)));
+}
+
+void PeripheralsDialog::LoadSettingFile(const std::string& id, const std::string& key, const QString& filter, bool folder)
+{
+   const QString path = folder ? QFileDialog::getExistingDirectory(this, QString::fromStdString(key))
+                               : QFileDialog::getOpenFileName(this, QString::fromStdString(key), QString(), filter);
+   if (path.isEmpty()) return;
+   SetDeviceSetting(id, key, path.toUtf8().toStdString());
 }

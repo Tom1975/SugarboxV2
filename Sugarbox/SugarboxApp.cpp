@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QTimer>
 
 /////////////////////////////////////
@@ -313,12 +314,10 @@ int SugarboxApp::RunApp(SugarboxInitialisation& init)
    return 0;
 }
 
-AmxMouse* SugarboxApp::PluggedAmxMouse()
+IHostMouse* SugarboxApp::PluggedMouse()
 {
    if (emulation_ == nullptr || emulation_->GetEngine() == nullptr) return nullptr;
-   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
-   AmxMouse* mouse = board->GetAmxMouse();
-   return (board->GetJoystickPort()->Device(JoystickPort::kCom1) == mouse) ? mouse : nullptr;
+   return emulation_->GetEngine()->GetMotherboard()->PluggedMouse();
 }
 
 void SugarboxApp::ReleaseMouse()
@@ -328,7 +327,7 @@ void SugarboxApp::ReleaseMouse()
    display_.releaseMouse();
    display_.unsetCursor();
    mouse_buttons_ = 0;
-   if (AmxMouse* mouse = PluggedAmxMouse()) mouse->HostButtons(0);
+   if (IHostMouse* mouse = PluggedMouse()) mouse->HostButtons(0);
 }
 
 bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
@@ -407,7 +406,7 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
       pen_pressed_ = false;
    }
 
-   AmxMouse* mouse = PluggedAmxMouse();
+   IHostMouse* mouse = PluggedMouse();
    if (mouse == nullptr)
    {
       ReleaseMouse();
@@ -427,19 +426,21 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
          {
             mouse_captured_ = true;
             mouse_rest_x_ = mouse_rest_y_ = 0.0f;
+            wheel_rest_ = 0;
             mouse_center_ = display_.mapToGlobal(display_.rect().center());
             QCursor::setPos(mouse_center_);
             display_.setCursor(Qt::BlankCursor);
             display_.setMouseTracking(true);
             display_.grabMouse();
-            statusBar()->showMessage("AMX Mouse : the mouse goes to the CPC (Ctrl+Alt to release it)", 4000);
+            statusBar()->showMessage(QString(mouse->MouseName()) + " : the mouse goes to the CPC (Ctrl+Alt to release it)",
+                                     4000);
          }
          return true;
       }
       unsigned char bit = 0;
-      if (mouse_event->button() == Qt::LeftButton) bit = AmxMouse::kLeftButton;
-      else if (mouse_event->button() == Qt::RightButton) bit = AmxMouse::kRightButton;
-      else if (mouse_event->button() == Qt::MiddleButton) bit = AmxMouse::kMiddleButton;
+      if (mouse_event->button() == Qt::LeftButton) bit = IHostMouse::kLeftButton;
+      else if (mouse_event->button() == Qt::RightButton) bit = IHostMouse::kRightButton;
+      else if (mouse_event->button() == Qt::MiddleButton) bit = IHostMouse::kMiddleButton;
       if (event->type() == QEvent::MouseButtonPress) mouse_buttons_ |= bit;
       else mouse_buttons_ &= static_cast<unsigned char>(~bit);
       mouse->HostButtons(mouse_buttons_);
@@ -462,6 +463,17 @@ bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
       mouse_rest_y_ -= dy;
       if (dx != 0 || dy != 0) mouse->HostMove(dx, dy);
       QCursor::setPos(mouse_center_);
+      return true;
+   }
+
+   case QEvent::Wheel:
+   {
+      if (!mouse_captured_) break;
+      // A notch is 120 eighths of a degree ; fine wheels send less
+      wheel_rest_ += static_cast<QWheelEvent*>(event)->angleDelta().y();
+      const int notches = wheel_rest_ / 120;
+      wheel_rest_ -= notches * 120;
+      if (notches != 0) mouse->HostWheel(notches);
       return true;
    }
 
@@ -1356,4 +1368,4 @@ void SugarboxApp::closeEvent(QCloseEvent* event)
       m.close();
    }
    QWidget::closeEvent(event);
-}
+}

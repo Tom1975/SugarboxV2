@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "ram_256k_464",
+  "name": "RAM expansion 256K (464 / 664)",
+  "description": "256 KB in the banks 0-3 of the RAM configuration register (#7FC4-#7FFF) : a 464 or a 664 sees what a 6128 sees in its bank 0, and more",
+  "machines": ["464", "664"],
+  "type": "ram_expansion",
+  "banks": 4,
+  "first_bank": 0
+}
