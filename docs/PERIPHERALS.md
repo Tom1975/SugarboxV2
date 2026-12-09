@@ -354,6 +354,14 @@ other than the AMSDOS ones (ROMDOS, PARADOS 80), the commands of the UniDOS M4 n
 next instruction (no /WAIT), the real mode descriptors, the bytes 6-7 of the C_READ2 response, the size text of the
 directory entries, the error texts, the slot numbering, the DSK listing rules, the C_DSKEXT protocol.
 
+### HackIt / Le Hackeur (done)
+
+`HackIt.h`: Siren Software HackIt (Le Hackeur in France): a 16 KB EPROM, an ON / OFF switch and a RESET button, no RAM
+and no NMI. A latch on every OUT with A13 = 0 and a comparator with the number of the card (setting `RomNumber`, 0 by
+default): ROMDIS and the EPROM on #C000-#FFFF while the switch (setting `Switch`) is ON. As ROM 0 it replaces the
+BASIC, so the firmware starts it at reset; the button `Reset` pulls /RESET (the RAM kept). The V7 is built in (setting
+`Rom` for another dump). PROVISIONAL P28: the bits decoded (8) and the default number.
+
 ### Speech synthesisers (done)
 
 `SpeechSynthesiser.h`: the Amstrad SSA-1 and the DK'tronics speech synthesiser, both an SP0256-AL2 (`Sp0256.h`) the
@@ -364,8 +372,10 @@ connector, a sample every 78 us (faster, higher voice). The speech goes to the S
 
 The SP0256 model (microsequencer, data format table, coefficient table, 12-pole filter, pulse / LFSR excitation) is
 the one of Joe Zbiciak (jzIntv, MAME `sp0256.cpp`, BSD-3-Clause, notice in `Sp0256.cpp`). Differences: the 8-bit
-output of the chip; a halted sequencer looks at the load buffer at each sample period (the model of Zbiciak ran its
-noise counter first, up to 6.4 ms late) and the filter rings out without excitation. The chip needs its internal ROM
+output of the chip; a halted sequencer looks at the load buffer at each quarter packet of the PWM and takes the
+address 50 clocks later (LRQ high 16 to 41 us, as measured on an SSA-1), the allophone from the next sample (the model
+of Zbiciak ran its noise counter first, up to 6.4 ms late: the SSA-1 measures show such a wait, not explained, test
+`DISABLED_`), and the filter rings out without excitation. The chip needs its internal ROM
 (setting `Rom`, SP0256-AL2.BIN, 2 KB, CRC32 B504AC15, from the al2.bin of Joe Zbiciak with the bits of each byte
 reversed; Microchip lets it be distributed with its copyright acknowledged): only the test fixtures have it
 (`UnitTests/ROM/SP0256-AL2.txt`); without it the chip says nothing. The

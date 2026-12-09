@@ -58,11 +58,8 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 ### Expansions
 
-- [ ] HackIt (Siren Software, "Le Hacker" V7, ROM kept in CPCCore): hardware to clarify before modelling it. The
-  ROM is a 16 KB foreground upper ROM with no NMI handler (text at #0066, no RETN, no port of its own); CPCWiki
-  describes a sideways ROM, an enable switch and a reset button, while a red NMI button is remembered. Needs the
-  manual, a photo of the board or the board itself. *(information)* Also: `HackItV7.rom` is a text copy of the
-  C array, not the binary image.
+- [ ] HackIt: the bits of the ROM number its comparator decodes and its default number (modelled: 8 bits, ROM 0).
+  *(information: the schematic of Jose Leandro on CPCWiki, or the board; RealCpc README P28)*
 
 ## 2. Peripherals
 
