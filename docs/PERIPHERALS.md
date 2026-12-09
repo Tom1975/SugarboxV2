@@ -354,6 +354,15 @@ other than the AMSDOS ones (ROMDOS, PARADOS 80), the commands of the UniDOS M4 n
 next instruction (no /WAIT), the real mode descriptors, the bytes 6-7 of the C_READ2 response, the size text of the
 directory entries, the error texts, the slot numbering, the DSK listing rules, the C_DSKEXT protocol.
 
+### SYMBiFACE II (done, ROM to come)
+
+`Symbiface2.h`: IDE master and slave (`AtaDrive.h`, ATA task file over a sector image: settings `Master`, `Slave`),
+the DS12885 clock (`Ds12885.h`: 32.768 kHz chain, update cycle, UIP, alarm, periodic flag, 114 bytes of RAM; set from
+the host clock when the board is plugged), the PS/2 mouse (#FD10: X, Y, buttons, wheel bytes, then 0; the host mouse
+goes to it) and 512 KB of RAM (dk'tronics register, banks 0-7, setting `Ram`). Ports #FD06-#FD0F (IDE, the data
+port through a byte flip-flop), #FD10, #FD14 / #FD15. Sources: MAME `symbfac2.cpp` and the RVM add-on; the board
+documentation (CPCWiki) could not be read: PROVISIONAL P29. Its rewritable ROM is not modelled yet (BACKLOG).
+
 ### HackIt / Le Hackeur (done)
 
 `HackIt.h`: Siren Software HackIt (Le Hackeur in France): a 16 KB EPROM, an ON / OFF switch and a RESET button, no RAM

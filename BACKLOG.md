@@ -73,6 +73,9 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 - [ ] 6128 Plus: its 8 bits printer port (D7 on the connector).
 - [ ] Host interfaces still to define: serial line.
 - [ ] M4 Board: web interface of the card (cpcxfer, remote control), incoming connections from the network of the host (not only 127.0.0.1), C_NMI, cartridges (|CTR), C_SDREAD / C_SDWRITE, ROMDOS / PARADOS DSK images, commands of the UniDOS M4 node
+- [ ] SYMBiFACE II: its 512 KB of rewritable ROM (#FD17 window at #4000, #FD11, the ROMs shown by default) once its
+  documentation is read; the battery RAM of the clock and the ROMs kept between sessions; RS-IDE (.hdf) images.
+  *(information: the CPCWiki pages of the board)*
 - [ ] Multiface II: its STOP button as a device button (as the HACK button of the M4 Board)
 - [ ] Albireo: UART of the 1.x cards; check the PROVISIONAL values (P24, P26) on a real card.
 - [ ] Saved states: the DMP 2000 page in progress.
@@ -90,7 +93,7 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 ### Other devices (candidates, to sort)
 
 - Sound: AmDrum, MIDI interfaces.
-- Storage / modern: USIfAC, Symbiface II (IDE, RTC, PS/2 mouse),
+- Storage / modern: USIfAC,
   Dobbertin HD20, 3.5" drive as drive B.
 - Memory: RAM expansions and ROM boards (8 or 4 bits decoded) are definition files (`DEVICES/*.json`, see
   `docs/PERIPHERALS.md`): one per real card to write, with its banks / sockets checked against its manual. Still to
