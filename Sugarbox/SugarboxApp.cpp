@@ -1071,7 +1071,7 @@ void SugarboxApp::InitAllActions()
    AddAction(IFunctionInterface::FN_DEBUG_MEMORY_4, std::bind(&SugarboxApp::OpenMemory, this, 4), "L_DEBUG_OPEN_MEMORY_4");
    AddAction(IFunctionInterface::FN_DEBUG_CRTC, std::bind(&SugarboxApp::OpenCrtc, this), "L_DEBUG_OPEN_CRTC");
    AddAction(IFunctionInterface::FN_PERIPHERALS, std::bind(&SugarboxApp::OpenPeripherals, this), "L_PERIPHERALS_OPEN");
-   AddAction(IFunctionInterface::FN_MULTIFACE_STOP, std::bind(&EmulatorEngine::MultifaceStop, emulation_->GetEngine()), "L_PERIPHERALS_MULTIFACE_STOP", std::bind(&SugarboxApp::MultifacePlugged, this));
+   AddAction(IFunctionInterface::FN_MULTIFACE_STOP, [this]() { emulation_->GetEngine()->PressDeviceButton("multiface2", "Stop"); }, "L_PERIPHERALS_MULTIFACE_STOP", std::bind(&SugarboxApp::MultifacePlugged, this));
 
    AddAction(IFunctionInterface::FN_DISK_1_SAVE_AS, std::bind(&SugarboxApp::SaveAs, this, 0), "L_FN_DISK_1_SAVE_AS", std::bind(&Emulation::IsDiskPresent, emulation_, 0));
    AddAction(IFunctionInterface::FN_DISK_1_EJECT, std::bind(&SugarboxApp::Eject, this, 0), "L_FN_DISK_1_EJECT", std::bind(&Emulation::IsDiskPresent, emulation_, 0));
