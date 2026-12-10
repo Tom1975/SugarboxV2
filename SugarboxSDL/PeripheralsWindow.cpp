@@ -67,7 +67,8 @@ void PeripheralsWindow::DrawMenu()
 
    Motherboard* board = emulation_->GetEngine()->GetMotherboard();
    const bool multiface = board->GetExpansionPort()->IsPlugged(board->GetMultiface());
-   if (ImGui::MenuItem("Multiface II STOP", nullptr, false, multiface)) emulation_->GetEngine()->MultifaceStop();
+   if (ImGui::MenuItem("Multiface II STOP", nullptr, false, multiface))
+      emulation_->GetEngine()->PressDeviceButton("multiface2", "Stop");
 }
 
 void PeripheralsWindow::DrawStatus()
@@ -154,9 +155,8 @@ void PeripheralsWindow::DrawExpansion()
       if (!board->WorksHere(device)) ImGui::TextColored(kLedRed, "Not for this machine");
       if (device == board->GetMultiface())
       {
+         // Its STOP button is with the settings of the device
          Led(board->GetMultiface()->IsPagedIn() ? "Paged in" : "Waiting", board->GetMultiface()->IsPagedIn(), kLedRed);
-         ImGui::SameLine();
-         if (ImGui::SmallButton("STOP")) emulation_->GetEngine()->MultifaceStop();
       }
       if (i > 0)
       {

@@ -7,6 +7,7 @@ lifecycle; all tests share the same session-scoped connection.
 """
 
 import json
+import time
 import socket as _socket
 
 import pytest
@@ -350,6 +351,27 @@ def test_device_buttons(emulator):
     # Queued for the emulation thread : a card not plugged ignores it
     assert send(sock, reader, {"cmd": "pressDeviceButton", "id": "m4", "key": "Hack"}).get("status") == "ok"
     assert isinstance(get_pc(sock, reader), int)
+
+
+def test_multiface_stop_is_a_device_button(emulator):
+    sock, reader = emulator
+    dev = send(sock, reader, {"cmd": "getDevice", "id": "multiface2"})
+    assert [b["key"] for b in dev["buttons"]] == ["Stop"]
+    resp = send(sock, reader, {"cmd": "plugDevice", "connector": "expansion", "id": "multiface2"})
+    assert resp["plugged"]["expansion"] == ["multiface2"]
+    send(sock, reader, {"cmd": "continue"})
+    wait_running(sock, reader)
+    assert send(sock, reader, {"cmd": "pressDeviceButton", "id": "multiface2", "key": "Stop"}).get("status") == "ok"
+    paged_in = False
+    for _ in range(50):
+        if send(sock, reader, {"cmd": "getDevice", "id": "multiface2"}).get("pagedIn"):
+            paged_in = True
+            break
+        time.sleep(0.05)
+    sock.sendall((json.dumps({"cmd": "halt"}) + "\n").encode())
+    assert recv_event(sock, reader, timeout=5.0).get("event") == "stopped"
+    send(sock, reader, {"cmd": "unplugDevice", "connector": "expansion", "id": "multiface2"})
+    assert paged_in
 
 
 @pytest.mark.parametrize("payload", [

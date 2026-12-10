@@ -35,7 +35,6 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 - [ ] DMA sequencer: pauses with 1/2/3 channels, channel 2 interrupt (current model PROVISIONAL). *(measurement:
   P12, P13, PLUSDMA2)*
-- [ ] The border still uses the GA colour table, not the ASIC palette.
 - [ ] Disabled Plus tests: `andy`, `asic_after_lock`, `asicppi`, `asicraster`.
 
 ### Validation with test programs and demos
@@ -76,7 +75,6 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 - [ ] SYMBiFACE II: its 512 KB of rewritable ROM (#FD17 window at #4000, #FD11, the ROMs shown by default) once its
   documentation is read; the battery RAM of the clock and the ROMs kept between sessions; RS-IDE (.hdf) images.
   *(information: the CPCWiki pages of the board)*
-- [ ] Multiface II: its STOP button as a device button (as the HACK button of the M4 Board)
 - [ ] Albireo: UART of the 1.x cards; check the PROVISIONAL values (P24, P26) on a real card.
 - [ ] Saved states: the DMP 2000 page in progress.
 - [ ] VS Code: a generic peripherals panel fed by `listDevices` / `getDevice`.

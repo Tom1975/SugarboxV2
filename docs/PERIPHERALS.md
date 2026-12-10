@@ -494,9 +494,9 @@ scheme), `rom_board_8_4bits`. They are generic: a file for a real card is writte
 
 Done:
 - DebugServer: `listDevices`, `getDevice {id}`, `plugDevice {connector, id, position | common}`, `unplugDevice`,
-  `multifaceStop`, `savePrinterOutput {format, path}`, `clearPrinterOutput` (protocol tests in `test_protocol.py`).
+  `multifaceStop` (same as `pressDeviceButton {id: "multiface2", key: "Stop"}`), `savePrinterOutput {format, path}`, `clearPrinterOutput` (protocol tests in `test_protocol.py`).
 - SDL: Machine > Peripherals..., a system window of its own: expansion chain as cards (move, unplug, drag and drop
-  from the catalogue), Multiface LED and STOP; printer device, BUSY, DMP 2000 DIP switch and output (text, PDF);
+  from the catalogue), Multiface LED (its STOP button is a device button, with its settings); printer device, BUSY, DMP 2000 DIP switch and output (text, PDF);
   Digiblaster level; joysticks COM1 / COM2 and switches; keep as the machine default / back to it. Machine >
   Multiface II STOP; status bar LEDs MF2 and PRN. Joystick 2 configurable in the settings.
 - Qt: Peripherals menu and non modal dialog with the same content.

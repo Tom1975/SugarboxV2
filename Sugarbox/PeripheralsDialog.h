@@ -62,7 +62,6 @@ private:
    QListWidget* chain_ = nullptr;
    QListWidget* catalog_ = nullptr;
    QLabel* multiface_state_ = nullptr;
-   QPushButton* multiface_stop_ = nullptr;
 
    // Printer port
    QComboBox* printer_ = nullptr;

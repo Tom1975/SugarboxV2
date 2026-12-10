@@ -96,11 +96,9 @@ PeripheralsDialog::PeripheralsDialog(QWidget* parent) : QDialog(parent)
    expansion_layout->addWidget(chain_, 1, 0);
    expansion_layout->addLayout(buttons, 1, 1);
    expansion_layout->addWidget(catalog_, 1, 2);
+   // The STOP button is in the settings of the card (a device button) ; its paging state here
    multiface_state_ = new QLabel();
-   multiface_stop_ = new QPushButton("Multiface II STOP");
-   connect(multiface_stop_, &QPushButton::clicked, this, [this]() { emulation_->GetEngine()->MultifaceStop(); });
    QHBoxLayout* multiface = new QHBoxLayout();
-   multiface->addWidget(multiface_stop_);
    multiface->addWidget(multiface_state_);
    multiface->addStretch();
    expansion_layout->addLayout(multiface, 2, 0, 1, 3);
@@ -275,9 +273,8 @@ void PeripheralsDialog::RefreshExpansion()
    }
 
    const bool multiface = board->GetExpansionPort()->IsPlugged(board->GetMultiface());
-   multiface_stop_->setEnabled(multiface);
-   multiface_state_->setText(!multiface ? "" : board->GetMultiface()->IsPagedIn() ? "<font color='red'>&#9679; paged in</font>"
-                                                                                : "<font color='gray'>&#9679; waiting</font>");
+   multiface_state_->setText(!multiface ? "" : board->GetMultiface()->IsPagedIn() ? "<font color='red'>&#9679; Multiface II paged in</font>"
+                                                                                : "<font color='gray'>&#9679; Multiface II waiting</font>");
 }
 
 void PeripheralsDialog::ChainReordered()

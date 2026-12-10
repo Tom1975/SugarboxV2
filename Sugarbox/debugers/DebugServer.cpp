@@ -954,8 +954,9 @@ void DebugServer::HandleCommand(nlohmann::json& request)
          SendResponse({ {"error", "the Multiface II is not plugged"} });
          return;
       }
-      // Taken between two instructions, when the emulation runs
-      emulation_->GetEngine()->MultifaceStop();
+      // Same as pressDeviceButton {id: "multiface2", key: "Stop"} : taken between two instructions, when the
+      // emulation runs
+      emulation_->GetEngine()->PressDeviceButton("multiface2", "Stop");
       SendResponse({ {"status", "ok"} });
    }
    else if (cmd == "savePrinterOutput")
