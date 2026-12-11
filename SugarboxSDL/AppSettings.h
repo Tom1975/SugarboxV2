@@ -38,6 +38,7 @@ public:
    ShaderSettings shader;
    bool start_full_screen = false;
    bool show_status_bar = true;
+   bool show_toolbar = true;
    // Window at exit (-1 : not known yet)
    int window_x = -1;
    int window_y = -1;

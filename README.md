@@ -159,6 +159,8 @@ Choose the machine in the toolbar list (the configurations are in `CONF/`).
 
 The menus follow the same tasks: **File**, **Control**, **Machine**, **Disk**, **Tape**, **Snapshot**, **Cartridge**,
 **Debug**, **Display** and **Sound**. The preferences are saved in `Sugarbox.ini`.
+A toolbar under the menus gives the actions used most (open, power, pause, maximum speed, drives A and B, tape,
+quick snapshots, screenshot, sound, full screen, debugger, settings); the Display menu hides it, or the status bar.
 
 | Key | Action |
 |-----|--------|

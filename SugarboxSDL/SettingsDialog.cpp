@@ -445,6 +445,7 @@ void SettingsDialog::DrawDisplayTab()
 
    ImGui::SeparatorText("Window");
    ImGui::Checkbox("Start in full screen", &edited_.start_full_screen);
+   ImGui::Checkbox("Toolbar", &edited_.show_toolbar);
    ImGui::Checkbox("Status bar", &edited_.show_status_bar);
    ImGui::TextDisabled("The size and the position of the window are kept at exit.");
 }

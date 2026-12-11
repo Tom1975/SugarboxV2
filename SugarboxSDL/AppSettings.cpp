@@ -118,6 +118,7 @@ void AppSettings::Load(const char* ini_file)
    shader = ReadShader(ini);
    start_full_screen = ini.Bool(kSection, "FullScreen", start_full_screen);
    show_status_bar = ini.Bool(kSection, "StatusBar", show_status_bar);
+   show_toolbar = ini.Bool(kSection, "Toolbar", show_toolbar);
    window_x = ini.Int(kSection, "WindowX", window_x);
    window_y = ini.Int(kSection, "WindowY", window_y);
    window_width = ini.Int(kSection, "WindowWidth", window_width);
@@ -190,6 +191,7 @@ bool AppSettings::Save(const char* ini_file) const
    set_int(kSection, "Brightness", shader.brightness);
    set_int(kSection, "FullScreen", start_full_screen);
    set_int(kSection, "StatusBar", show_status_bar);
+   set_int(kSection, "Toolbar", show_toolbar);
    set_int(kSection, "WindowX", window_x);
    set_int(kSection, "WindowY", window_y);
    set_int(kSection, "WindowWidth", window_width);
@@ -216,6 +218,7 @@ std::string AppSettings::GetScreenshotFolder() const
    if (!screenshot_dir.empty()) return screenshot_dir;
 
    const char* pictures = SDL_GetUserFolder(SDL_FOLDER_PICTURES);
-   const std::filesystem::path folder = (pictures != nullptr) ? std::filesystem::u8path(pictures) : std::filesystem::current_path();
-   return (folder / "Sugarbox").u8string();
+   // Without a pictures folder : not ./Sugarbox, the name of the program on Linux and macOS
+   if (pictures == nullptr) return (std::filesystem::current_path() / "Screenshots").u8string();
+   return (std::filesystem::u8path(pictures) / "Sugarbox").u8string();
 }

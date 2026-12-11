@@ -124,6 +124,10 @@ protected:
    void ShowMessage(const std::string& message);
 
    void DrawMenuBar();
+   void DrawToolbar();
+   // Notifications (ShowMessage)
+   void DrawToasts();
+   void RestoreSpeed();
    void DrawDiskMenu(int drive);
    void DrawStatusBar(const Statistics& statistics);
    // Light pen or light gun plugged : a crosshair instead of the pointer over the CPC screen (a dot while pressed)
@@ -142,8 +146,12 @@ protected:
    int top_margin_ = 0;
    int bottom_margin_ = 0;
    bool popup_open_ = false;
-   std::string message_;
-   Uint64 message_end_ = 0;
+   struct Toast
+   {
+      std::string text;
+      Uint64 start;
+   };
+   std::vector<Toast> toasts_;
 
    SettingsDialog settings_dialog_;
    DebuggerWindows debugger_;

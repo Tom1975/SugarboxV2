@@ -3,6 +3,8 @@ Sugarbox changelog
 Next -
    * SDL frontend : display shaders (CRT monitor, scanlines, mask, curvature, phosphor persistence), presets and live preview
    * SDL frontend : screenshot as shown, with the display shaders (Shift+F12)
+   * SDL frontend : new look (Roboto font, colours), toolbar with vector icons, notifications
+   * SDL frontend : fix screenshots without a pictures folder (./Screenshots, not ./Sugarbox)
 
 v2.2.0 -
    * Add a SDL3 frontend (Windows, Linux). One package per frontend : SugarboxV2Qt and SugarboxV2SDL
