@@ -525,6 +525,12 @@ void Emulation::ToggleAutoload()
    autorun_ = !autorun_;
 }
 
+void Emulation::SetNextRun(const std::string& name)
+{
+   const CommandLock lock(this);
+   next_run_ = name;
+}
+
 void Emulation::AutoType(const char* clipboard)
 {
    // todo
@@ -542,9 +548,20 @@ void Emulation::ItemLoaded(const char* disk_path, int load_ok, int drive_number)
    notifier_->DiskLoaded();
    notifier_->DiskInserted(drive_number);
 
+   // A file chosen to be run (SetNextRun)
+   if (!next_run_.empty() && drive_number != -1)
+   {
+      if (load_ok == 0)
+      {
+         const std::string command = "RUN\"" + next_run_;
+         emulator_engine_->Paste(command.c_str());
+         emulator_engine_->Paste("\r");
+      }
+      next_run_.clear();
+   }
    // Autoload ?
    // todo : skip startup disk inserted ?
-   if (autorun_ && load_ok == 0 && drive_number != -1)
+   else if (autorun_ && load_ok == 0 && drive_number != -1)
    {
       char fileToLoad[16] = { 0 };
       switch (emulator_engine_->GetFDC()->GetAutorun(drive_number, fileToLoad, 16))

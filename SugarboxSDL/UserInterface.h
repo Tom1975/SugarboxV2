@@ -6,10 +6,13 @@
 
 #include <SDL3/SDL.h>
 
+#include "imgui.h"
+
 #include "DiskBuilder.h"
 #include "SettingsList.h"
 
 #include "DebuggerWindows.h"
+#include "MediaBrowser.h"
 #include "PeripheralsWindow.h"
 #include "SDLDisplay.h"
 #include "SettingsDialog.h"
@@ -21,7 +24,8 @@ class SDLSound;
 class IUserInterfaceHost : public ISettingsHost
 {
 public:
-   virtual void LoadMedia(const std::string& path) = 0;
+   // drive : the drive of a disk
+   virtual void LoadMedia(const std::string& path, int drive = 0) = 0;
    virtual void ToggleFullScreen() = 0;
    virtual bool IsFullScreen() = 0;
    virtual void Quit() = 0;
@@ -47,6 +51,9 @@ public:
    bool IsReady() const { return initialised_; }
 
    void ProcessEvent(const SDL_Event& event);
+   // A file dropped at (x, y) of the main window (pixels of the window) : the drive of the toolbar button under it,
+   // else -1
+   int DriveAt(float x, float y) const;
    // A text is edited in the interface, or one of its windows has the focus : the keys are not
    // for the emulated keyboard
    bool WantsKeyboard() const;
@@ -128,6 +135,8 @@ protected:
    // Notifications (ShowMessage)
    void DrawToasts();
    void RestoreSpeed();
+   void HandleBrowserAction(const MediaBrowser::Action& action);
+   void AddRecent(const std::string& path);
    void DrawDiskMenu(int drive);
    void DrawStatusBar(const Statistics& statistics);
    // Light pen or light gun plugged : a crosshair instead of the pointer over the CPC screen (a dot while pressed)
@@ -157,6 +166,11 @@ protected:
    DebuggerWindows debugger_;
    PeripheralsWindow peripherals_;
    bool open_debugger_ = false;
+   MediaBrowser media_browser_;
+   // Buttons of the drives in the toolbar (relative to the main window), and the file dragged over the window
+   ImVec2 drive_button_min_[2] = {}, drive_button_max_[2] = {};
+   bool dragging_ = false;
+   ImVec2 drag_position_ = {};
 
    // File dialogs : the filters must live until the dialog is closed
    DiskBuilder disk_builder_;

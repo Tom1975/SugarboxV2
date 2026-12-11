@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 
@@ -112,6 +113,13 @@ void AppSettings::Load(const char* ini_file)
    mute = ini.Bool(kSection, "Mute", mute);
    autoload = ini.Bool(kSection, "Autoload", autoload);
    screenshot_dir = ini.String(kSection, "ScreenshotDir", screenshot_dir);
+   recent_media.clear();
+   for (int index = 1; index <= kRecentMedia; index++)
+   {
+      const std::string path = ini.String(kSection, ("RecentMedia" + std::to_string(index)).c_str(), "");
+      if (!path.empty()) recent_media.push_back(path);
+   }
+   browser_folder = ini.String(kSection, "BrowserFolder", browser_folder);
 
    scaling = static_cast<Scaling>(SDL_clamp(ini.Int(kSection, "Scaling", scaling), SCALE_FIT, SCALE_STRETCH));
    smooth = ini.Bool(kSection, "Smooth", smooth);
@@ -160,6 +168,11 @@ bool AppSettings::Save(const char* ini_file) const
    set_int(kSection, "Mute", mute);
    set_int(kSection, "Autoload", autoload);
    set(kSection, "ScreenshotDir", screenshot_dir);
+   for (int index = 1; index <= kRecentMedia; index++)
+   {
+      set(kSection, "RecentMedia" + std::to_string(index), index <= static_cast<int>(recent_media.size()) ? recent_media[index - 1] : std::string());
+   }
+   set(kSection, "BrowserFolder", browser_folder);
 
    set_int(kSection, "Scaling", scaling);
    set_int(kSection, "Smooth", smooth);
@@ -211,6 +224,16 @@ bool AppSettings::Save(const char* ini_file) const
 
    manager.CloseFile();
    return true;
+}
+
+void AppSettings::AddRecentMedia(const std::string& path)
+{
+   std::error_code error;
+   std::filesystem::path absolute = std::filesystem::absolute(std::filesystem::u8path(path), error);
+   const std::string full = error ? path : absolute.lexically_normal().u8string();
+   recent_media.erase(std::remove(recent_media.begin(), recent_media.end(), full), recent_media.end());
+   recent_media.insert(recent_media.begin(), full);
+   if (recent_media.size() > kRecentMedia) recent_media.resize(kRecentMedia);
 }
 
 std::string AppSettings::GetScreenshotFolder() const
