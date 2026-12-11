@@ -165,6 +165,11 @@ The media browser (folder button of the toolbar, or File > Media browser) shows 
 loaded; for a disk it shows its catalogue: a click on a file inserts the disk in drive A and runs the file. A disk
 file dropped on the button of drive A or B of the toolbar goes to that drive (elsewhere on the window: drive A).
 File > Recent media reloads one of the last 12 media.
+A click on the light of a drive in the status bar opens its panel (head position, write protection, disk menu);
+the tape recorder (Tape menu, tape button or tape counter) shows the counter, the keys and the blocks of the tape,
+a click on a block or on the bar winds the tape there. The CPC keyboard (Control menu or toolbar) is drawn with
+the characters of the keyboard of the machine (AZERTY, QWERTY...). The interface is in English or in French
+(Settings > Emulator > Language; by default the language of the system).
 
 | Key | Action |
 |-----|--------|

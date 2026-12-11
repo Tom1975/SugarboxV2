@@ -5,6 +5,8 @@
 
 #include "imgui.h"
 
+#include "Translate.h"
+
 #include "AppSettings.h"
 #include "UiStyle.h"
 #include "IDisk.h"
@@ -158,22 +160,23 @@ MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings)
 
    const float font = ImGui::GetFontSize();
    ImGui::SetNextWindowSize(ImVec2(font * 46.0f, font * 28.0f), ImGuiCond_FirstUseEver);
-   if (ImGui::Begin("Media browser", &open_))
+   const std::string title = std::string(Tr("Media browser")) + "###mediabrowser";
+   if (ImGui::Begin(title.c_str(), &open_))
    {
       if (ImGui::BeginTable("##browser", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
       {
-         ImGui::TableSetupColumn("files", ImGuiTableColumnFlags_WidthStretch, 0.55f);
-         ImGui::TableSetupColumn("preview", ImGuiTableColumnFlags_WidthStretch, 0.45f);
+         ImGui::TableSetupColumn(Tr("files"), ImGuiTableColumnFlags_WidthStretch, 0.55f);
+         ImGui::TableSetupColumn(Tr("preview"), ImGuiTableColumnFlags_WidthStretch, 0.45f);
          ImGui::TableNextRow();
          ImGui::TableNextColumn();
          if (ImGui::BeginTabBar("##sources"))
          {
-            if (ImGui::BeginTabItem("Folder"))
+            if (ImGui::BeginTabItem(Tr("Folder")))
             {
                DrawEntries(settings, action);
                ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Recent"))
+            if (ImGui::BeginTabItem(Tr("Recent")))
             {
                DrawRecent(settings, action);
                ImGui::EndTabItem();
@@ -193,7 +196,7 @@ void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
 {
    std::filesystem::path go_to;
    if (ImGui::ArrowButton("##up", ImGuiDir_Up) && folder_.has_parent_path() && folder_.parent_path() != folder_) go_to = folder_.parent_path();
-   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Parent folder");
+   if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr("Parent folder"));
    ImGui::SameLine();
    ImGui::SetNextItemWidth(-FLT_MIN);
    if (ImGui::InputText("##folder", folder_edit_, sizeof(folder_edit_), ImGuiInputTextFlags_EnterReturnsTrue))
@@ -203,7 +206,7 @@ void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
       if (std::filesystem::is_directory(typed, error)) go_to = typed;
    }
    ImGui::SetNextItemWidth(-FLT_MIN);
-   ImGui::InputTextWithHint("##filter", "Filter", filter_, sizeof(filter_));
+   ImGui::InputTextWithHint("##filter", Tr("Filter"), filter_, sizeof(filter_));
    const std::string filter = Lower(filter_);
 
    if (ImGui::BeginChild("##entries", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
@@ -269,7 +272,7 @@ void MediaBrowser::DrawRecent(AppSettings& settings, Action& action)
 {
    if (settings.recent_media.empty())
    {
-      ImGui::TextDisabled("No media loaded yet");
+      ImGui::TextDisabled("%s", Tr("No media loaded yet"));
       return;
    }
    if (ImGui::BeginChild("##recent", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_Borders))
@@ -292,31 +295,31 @@ void MediaBrowser::DrawRecent(AppSettings& settings, Action& action)
       }
    }
    ImGui::EndChild();
-   if (ImGui::Button("Clear the list")) settings.recent_media.clear();
+   if (ImGui::Button(Tr("Clear the list"))) settings.recent_media.clear();
 }
 
 void MediaBrowser::DrawPreview(Action& action)
 {
    if (selected_.empty())
    {
-      ImGui::TextDisabled("Choose a media : double-click loads it");
+      ImGui::TextDisabled("%s", Tr("Choose a media : double-click loads it"));
       return;
    }
    const std::filesystem::path path = std::filesystem::u8path(selected_);
    std::error_code error;
    if (!std::filesystem::is_regular_file(path, error))
    {
-      ImGui::TextDisabled("%s : not found", path.filename().u8string().c_str());
+      ImGui::TextDisabled(Tr("%s : not found"), path.filename().u8string().c_str());
       return;
    }
    ImGui::TextUnformatted(path.filename().u8string().c_str());
    const MediaKind kind = KindOf(path);
    static const char* kKindNames[] = { "Media", "Disk", "Tape", "Snapshot", "Cartridge", "CSL script", "Archive" };
-   ImGui::TextDisabled("%s, %s", kKindNames[kind], SizeText(std::filesystem::file_size(path, error)).c_str());
+   ImGui::TextDisabled("%s, %s", Tr(kKindNames[kind]), SizeText(std::filesystem::file_size(path, error)).c_str());
    ImGui::Separator();
 
    auto open = [&](const char* label) {
-      if (ImGui::Button(label))
+      if (ImGui::Button(Tr(label)))
       {
          action.kind = Action::OPEN;
          action.path = selected_;
@@ -329,7 +332,7 @@ void MediaBrowser::DrawPreview(Action& action)
       for (int drive = 0; drive < 2; drive++)
       {
          if (drive == 1) ImGui::SameLine();
-         if (ImGui::Button(drive == 0 ? "Insert in A" : "Insert in B"))
+         if (ImGui::Button(drive == 0 ? Tr("Insert in A") : Tr("Insert in B")))
          {
             action.kind = Action::INSERT_DISK;
             action.path = selected_;
@@ -339,16 +342,16 @@ void MediaBrowser::DrawPreview(Action& action)
       if (catalogue_.path != selected_) ReadCatalogue(selected_);
       if (!catalogue_.read)
       {
-         ImGui::TextDisabled("Not readable");
+         ImGui::TextDisabled("%s", Tr("Not readable"));
          break;
       }
-      if (catalogue_.cpm) ImGui::TextDisabled("System disk (|CPM)");
+      if (catalogue_.cpm) ImGui::TextDisabled("%s", Tr("System disk (|CPM)"));
       if (catalogue_.files.empty())
       {
-         ImGui::TextDisabled("No AMSDOS catalogue");
+         ImGui::TextDisabled("%s", Tr("No AMSDOS catalogue"));
          break;
       }
-      ImGui::TextDisabled("Click a file : insert in A and run it");
+      ImGui::TextDisabled("%s", Tr("Click a file : insert in A and run it"));
       if (ImGui::BeginChild("##catalogue", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
       {
          for (const auto& file : catalogue_.files)
@@ -359,7 +362,7 @@ void MediaBrowser::DrawPreview(Action& action)
                action.path = selected_;
                action.file = file;
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("RUN\"%s", file.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(Tr("RUN\"%s"), file.c_str());
          }
       }
       ImGui::EndChild();

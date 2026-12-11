@@ -20,6 +20,7 @@
 #include <timeapi.h>
 #endif
 
+#include "Translate.h"
 #include "ConfigurationManager.h"
 #include "Emulation.h"
 #include "SettingsList.h"
@@ -566,7 +567,7 @@ namespace
                mouse_rest_x_ = mouse_rest_y_ = 0.0f;
                wheel_rest_ = 0.0f;
                SDL_SetWindowRelativeMouseMode(window_, true);
-               ui_.Notify(std::string(mouse->MouseName()) + " : the mouse goes to the CPC (Ctrl+Alt to release it)");
+               ui_.Notify(TrFormat("%s : the mouse goes to the CPC (Ctrl+Alt to release it)", mouse->MouseName()));
             }
             break;
          }
@@ -610,7 +611,7 @@ namespace
          if (mouse_captured_ && (event.key.mod & SDL_KMOD_CTRL) != 0 && (event.key.mod & SDL_KMOD_ALT) != 0)
          {
             ReleaseMouse();
-            ui_.Notify("Mouse released");
+            ui_.Notify(Tr("Mouse released"));
          }
          break;
 
@@ -684,6 +685,7 @@ namespace
    // The preferences changed : what the running emulator uses now, then Sugarbox.ini
    void SugarboxSDL::ApplySettings()
    {
+      Translate::SetLanguage(Translate::FromCode(settings_.language));
       display_.SetScaling(static_cast<SDLDisplay::Scaling>(settings_.scaling));
       display_.SetSmooth(settings_.smooth);
       display_.SetShader(settings_.shader);
@@ -772,7 +774,7 @@ namespace
          break;
       case MediaManager::MEDIA_DISK:
          loaded = ui_.ConfirmDiskChange(drive) && emulation_.LoadDisk(container, drive) == 0;
-         if (loaded && drive != 0) ui_.Notify(std::string("Disk in drive B : ") + std::filesystem::u8path(path).filename().u8string());
+         if (loaded && drive != 0) ui_.Notify(TrFormat("Disk in drive B : %s", std::filesystem::u8path(path).filename().u8string().c_str()));
          break;
       case MediaManager::MEDIA_TAPE:
       {
