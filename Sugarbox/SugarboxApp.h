@@ -18,6 +18,7 @@
 #include "DebugDialog.h"
 #include "MemoryDialog.h"
 #include "CRTCDialog.h"
+#include "PeripheralsDialog.h"
 #include "ConfigurationManager.h"
 #include "MultiLanguage.h"
 #include "Functions.h"
@@ -89,6 +90,8 @@ public:
    virtual void OpenDebugger();
    virtual void OpenMemory(int memory_index);
    virtual void OpenCrtc();
+   virtual void OpenPeripherals();
+   bool MultifacePlugged();
 
    // INotifier
    virtual void DiskLoaded();
@@ -104,6 +107,19 @@ public:
 
    // Events
    void SizeChanged(int width, int height);
+
+   // AMX Mouse on the joystick port : the host mouse, captured by a click on the CPC screen (Ctrl+Alt releases it)
+   bool eventFilter(QObject* watched, QEvent* event) override;
+   // The mouse the host moves (AMX Mouse on COM1, USB mouse of the Albireo), nullptr when none
+   IHostMouse* PluggedMouse();
+   void ReleaseMouse();
+   bool mouse_captured_ = false;
+   bool pen_pressed_ = false;
+   QPoint mouse_center_;
+   float mouse_rest_x_ = 0.0f;
+   int wheel_rest_ = 0;   // eighths of a degree (QWheelEvent::angleDelta)
+   float mouse_rest_y_ = 0.0f;
+   unsigned char mouse_buttons_ = 0;
 
    // Keyboard
    virtual void keyPressEvent(QKeyEvent * event_keyboard);
@@ -218,6 +234,7 @@ protected:
    DebugDialog debug_;
    MemoryDialog memory_[4];
    CRTCDialog crtc_debug_;
+   PeripheralsDialog peripherals_;
 
    // Pending DnD files (processed after dropEvent returns)
    QList<QUrl> pending_drop_urls_;

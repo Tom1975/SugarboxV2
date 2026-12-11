@@ -93,6 +93,10 @@ namespace
       void HandleEvent(const SDL_Event& event);
       void UpdateStatistics();
       void RenderFrame();
+      // AMX Mouse on the joystick port : the host mouse, captured by a click on the CPC screen (Ctrl+Alt releases it)
+      IHostMouse* PluggedMouse();
+      void HandleMouse(const SDL_Event& event);
+      void ReleaseMouse();
       void StartDebugServer();
       void LoadMachines();
       void SaveSettingsAtExit();
@@ -122,6 +126,12 @@ namespace
       // Speed limit from the command line (empty : the one of the preferences)
       std::string speed_;
       bool running_ = true;
+      bool mouse_captured_ = false;
+      bool pen_pressed_ = false;
+      float mouse_rest_x_ = 0.0f;
+      float wheel_rest_ = 0.0f;
+      float mouse_rest_y_ = 0.0f;
+      unsigned char mouse_buttons_ = 0;
       // A frame of the emulation waits to be shown
       bool frame_due_ = false;
       Uint64 last_render_ = 0;
@@ -382,6 +392,7 @@ namespace
       }
       ui_.ProcessEvent(event);
       gamepads_.HandleEvent(event);
+      HandleMouse(event);
 
       // The debugger windows are system windows too : only the main one is the CPC
       const SDL_WindowID main_window = SDL_GetWindowID(window_);
@@ -439,6 +450,169 @@ namespace
          {
             LoadMedia(event.drop.data);
          }
+         break;
+
+      default:
+         break;
+      }
+   }
+
+   IHostMouse* SugarboxSDL::PluggedMouse()
+   {
+      return emulation_.GetEngine()->GetMotherboard()->PluggedMouse();
+   }
+
+   void SugarboxSDL::ReleaseMouse()
+   {
+      if (!mouse_captured_) return;
+      mouse_captured_ = false;
+      SDL_SetWindowRelativeMouseMode(window_, false);
+      mouse_buttons_ = 0;
+      if (IHostMouse* mouse = PluggedMouse()) mouse->HostButtons(0);
+   }
+
+   void SugarboxSDL::HandleMouse(const SDL_Event& event)
+   {
+      // Light pen and light guns : the pointer over the CPC screen is where they look. The left button presses the
+      // pen against the screen (it only sees the light then, hold to draw) ; for a gun, it is the trigger and the gun
+      // always looks at the screen.
+      Motherboard* board = emulation_.GetEngine()->GetMotherboard();
+      const std::vector<ILightSensor*> sensors = board->PluggedLightSensors();
+      const bool pen_plugged = !sensors.empty();
+      if (pen_plugged)
+      {
+         const SDL_WindowID window = SDL_GetWindowID(window_);
+         int x = 0, y = 0;
+         auto aim = [&](float window_x, float window_y)
+         {
+            const bool on_screen = !ui_.WantsMouse() && display_.WindowToMonitor(window_x, window_y, x, y);
+            for (ILightSensor* sensor : sensors)
+            {
+               if (sensor->SensesWhenPressed() && !pen_pressed_) continue;
+               if (on_screen) sensor->HostAim(x, y);
+               else sensor->HostAway();
+            }
+         };
+         switch (event.type)
+         {
+         case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            if (event.button.windowID == window && event.button.button == SDL_BUTTON_LEFT && !ui_.WantsMouse()
+               && display_.WindowToMonitor(event.button.x, event.button.y, x, y))
+            {
+               pen_pressed_ = true;
+               aim(event.button.x, event.button.y);
+               for (ILightSensor* sensor : sensors) sensor->HostTrigger(true);
+            }
+            break;
+         case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (event.button.button == SDL_BUTTON_LEFT && pen_pressed_)
+            {
+               pen_pressed_ = false;
+               for (ILightSensor* sensor : sensors)
+               {
+                  sensor->HostTrigger(false);
+                  if (sensor->SensesWhenPressed()) sensor->HostAway();
+               }
+            }
+            break;
+         case SDL_EVENT_MOUSE_MOTION:
+            if (event.motion.windowID == window) aim(event.motion.x, event.motion.y);
+            break;
+         case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (event.window.windowID == window)
+            {
+               pen_pressed_ = false;
+               for (ILightSensor* sensor : sensors)
+               {
+                  sensor->HostTrigger(false);
+                  sensor->HostAway();
+               }
+            }
+            break;
+         default:
+            break;
+         }
+      }
+      else
+      {
+         pen_pressed_ = false;
+      }
+
+      IHostMouse* mouse = PluggedMouse();
+      if (mouse == nullptr)
+      {
+         ReleaseMouse();
+         return;
+      }
+      const SDL_WindowID main_window = SDL_GetWindowID(window_);
+
+      switch (event.type)
+      {
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+      {
+         if (event.button.windowID != main_window) break;
+         if (!mouse_captured_)
+         {
+            // A click on the CPC screen hands the mouse over to the AMX Mouse (unless the light pen takes the clicks)
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT && !ui_.WantsMouse()
+               && !pen_plugged)
+            {
+               mouse_captured_ = true;
+               mouse_rest_x_ = mouse_rest_y_ = 0.0f;
+               wheel_rest_ = 0.0f;
+               SDL_SetWindowRelativeMouseMode(window_, true);
+               ui_.Notify(std::string(mouse->MouseName()) + " : the mouse goes to the CPC (Ctrl+Alt to release it)");
+            }
+            break;
+         }
+         unsigned char bit = 0;
+         if (event.button.button == SDL_BUTTON_LEFT) bit = IHostMouse::kLeftButton;
+         else if (event.button.button == SDL_BUTTON_RIGHT) bit = IHostMouse::kRightButton;
+         else if (event.button.button == SDL_BUTTON_MIDDLE) bit = IHostMouse::kMiddleButton;
+         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) mouse_buttons_ |= bit;
+         else mouse_buttons_ &= static_cast<unsigned char>(~bit);
+         mouse->HostButtons(mouse_buttons_);
+         break;
+      }
+
+      case SDL_EVENT_MOUSE_MOTION:
+      {
+         if (!mouse_captured_ || event.motion.windowID != main_window) break;
+         // Two pixels of the host for a step of the mouse
+         constexpr float kPixelsPerStep = 2.0f;
+         mouse_rest_x_ += event.motion.xrel / kPixelsPerStep;
+         mouse_rest_y_ += event.motion.yrel / kPixelsPerStep;
+         const int dx = static_cast<int>(mouse_rest_x_);
+         const int dy = static_cast<int>(mouse_rest_y_);
+         mouse_rest_x_ -= dx;
+         mouse_rest_y_ -= dy;
+         if (dx != 0 || dy != 0) mouse->HostMove(dx, dy);
+         break;
+      }
+
+      case SDL_EVENT_MOUSE_WHEEL:
+      {
+         if (!mouse_captured_ || event.wheel.windowID != main_window) break;
+         // Notches, fractions from fine wheels gathered
+         wheel_rest_ += event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+         const int notches = static_cast<int>(wheel_rest_);
+         wheel_rest_ -= static_cast<float>(notches);
+         if (notches != 0) mouse->HostWheel(notches);
+         break;
+      }
+
+      case SDL_EVENT_KEY_DOWN:
+         if (mouse_captured_ && (event.key.mod & SDL_KMOD_CTRL) != 0 && (event.key.mod & SDL_KMOD_ALT) != 0)
+         {
+            ReleaseMouse();
+            ui_.Notify("Mouse released");
+         }
+         break;
+
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+         if (event.window.windowID == main_window) ReleaseMouse();
          break;
 
       default:
