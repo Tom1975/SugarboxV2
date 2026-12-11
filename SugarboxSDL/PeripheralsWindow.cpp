@@ -8,6 +8,8 @@
 
 #include "imgui.h"
 
+#include "Translate.h"
+
 #include "Emulation.h"
 
 namespace
@@ -38,7 +40,7 @@ namespace
                                                   ImGui::GetColorU32(on ? color : kLedOff));
       ImGui::Dummy(ImVec2(size, size));
       ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-      ImGui::TextUnformatted(label);
+      ImGui::TextUnformatted(Tr(label));
    }
 
    // What the device says about itself, and the machines it works with when not this one
@@ -47,7 +49,7 @@ namespace
       std::string text = std::string(device->Description()) + "\n(" + IDevice::CategoryName(device->GetCategory()) + ")";
       if (!board->WorksHere(device))
       {
-         text += "\nNot for this machine :";
+         text += std::string("\n") + Tr("Not for this machine :");
          for (int type = 0; type < IDevice::kNbMachines; type++)
             if (device->WorksWith(type)) text += std::string(" ") + IDevice::MachineName(type);
       }
@@ -63,11 +65,11 @@ void PeripheralsWindow::Init(SDL_Window* window, Emulation* emulation)
 
 void PeripheralsWindow::DrawMenu()
 {
-   if (ImGui::MenuItem("Peripherals...", nullptr, open_)) open_ = !open_;
+   if (ImGui::MenuItem(Tr("Peripherals..."), nullptr, open_)) open_ = !open_;
 
    Motherboard* board = emulation_->GetEngine()->GetMotherboard();
    const bool multiface = board->GetExpansionPort()->IsPlugged(board->GetMultiface());
-   if (ImGui::MenuItem("Multiface II STOP", nullptr, false, multiface))
+   if (ImGui::MenuItem(Tr("Multiface II STOP"), nullptr, false, multiface))
       emulation_->GetEngine()->PressDeviceButton("multiface2", "Stop");
 }
 
@@ -78,13 +80,13 @@ void PeripheralsWindow::DrawStatus()
    {
       ImGui::SameLine(0.0f, ImGui::GetFontSize());
       Led("MF2", board->GetMultiface()->IsPagedIn(), kLedRed);
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Multiface II : red while it is paged in");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr("Multiface II : red while it is paged in"));
    }
    if (board->GetPrinterPort()->Device() == board->GetDmp2000())
    {
       ImGui::SameLine(0.0f, ImGui::GetFontSize());
       Led("PRN", board->GetDmp2000()->HasOutput());
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("DMP 2000 : green when something is printed (Machine > Peripherals)");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr("DMP 2000 : green when something is printed (Machine > Peripherals)"));
    }
 }
 
@@ -99,7 +101,8 @@ void PeripheralsWindow::Draw()
    ImGui::SetNextWindowPos(ImVec2(origin.x + font * 4.0f, origin.y + font * 3.0f), ImGuiCond_FirstUseEver);
    ImGui::SetNextWindowSize(ImVec2(font * 40.0f, font * 40.0f), ImGuiCond_FirstUseEver);
    SeparateWindow();
-   if (!ImGui::Begin("Peripherals", &open_, ImGuiWindowFlags_NoCollapse))
+   const std::string title = std::string(Tr("Peripherals")) + "###peripherals";
+   if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse))
    {
       ImGui::End();
       return;
@@ -130,7 +133,7 @@ void PeripheralsWindow::Draw()
 void PeripheralsWindow::DrawExpansion()
 {
    Motherboard* board = emulation_->GetEngine()->GetMotherboard();
-   ImGui::SeparatorText("Expansion port");
+   ImGui::SeparatorText(Tr("Expansion port"));
    const float font = ImGui::GetFontSize();
    const std::vector<std::string> chain = board->GetExpansionChain();
 
@@ -138,7 +141,7 @@ void PeripheralsWindow::DrawExpansion()
    ImGui::BeginChild("##chain", ImVec2(0.0f, font * 7.5f), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
    if (chain.empty())
    {
-      ImGui::TextDisabled("No card. Drag one here from the list below, or click it.");
+      ImGui::TextDisabled("%s", Tr("No card. Drag one here from the list below, or click it."));
    }
    std::vector<std::string> new_chain = chain;
    bool changed = false;
@@ -152,7 +155,7 @@ void PeripheralsWindow::DrawExpansion()
       ImGui::BeginChild("##card", ImVec2(font * 13.0f, font * 6.0f), ImGuiChildFlags_Borders);
       ImGui::TextUnformatted(device->Name());
       ImGui::TextWrapped("%s", device->Description());
-      if (!board->WorksHere(device)) ImGui::TextColored(kLedRed, "Not for this machine");
+      if (!board->WorksHere(device)) ImGui::TextColored(kLedRed, "%s", Tr("Not for this machine"));
       if (device == board->GetMultiface())
       {
          // Its STOP button is with the settings of the device
@@ -176,7 +179,7 @@ void PeripheralsWindow::DrawExpansion()
          }
          ImGui::SameLine();
       }
-      if (ImGui::SmallButton("Unplug"))
+      if (ImGui::SmallButton(Tr("Unplug")))
       {
          new_chain.erase(std::find(new_chain.begin(), new_chain.end(), chain[i]));
          changed = true;
@@ -203,7 +206,7 @@ void PeripheralsWindow::DrawExpansion()
    }
 
    // The cards not plugged
-   ImGui::TextDisabled("Cards :");
+   ImGui::TextDisabled("%s", Tr("Cards :"));
    for (IExpansionDevice* device : board->ExpansionCatalog())
    {
       const std::string id = device->Id();
@@ -218,7 +221,7 @@ void PeripheralsWindow::DrawExpansion()
          new_chain.push_back(id);
          changed = true;
       }
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\nClick or drag to plug it (no reset needed)", Summary(board, device).c_str());
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip(Tr("%s\nClick or drag to plug it (no reset needed)"), Summary(board, device).c_str());
       if (ImGui::BeginDragDropSource())
       {
          ImGui::SetDragDropPayload(kCardPayload, id.data(), id.size());
@@ -237,13 +240,13 @@ void PeripheralsWindow::DrawExpansion()
 void PeripheralsWindow::DrawPrinter()
 {
    Motherboard* board = emulation_->GetEngine()->GetMotherboard();
-   ImGui::SeparatorText("Printer port");
+   ImGui::SeparatorText(Tr("Printer port"));
 
    IPrinterDevice* plugged = board->GetPrinterPort()->Device();
    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
-   if (ImGui::BeginCombo("Device", plugged != nullptr ? plugged->Name() : "Nothing plugged"))
+   if (ImGui::BeginCombo(Tr("Device"), plugged != nullptr ? plugged->Name() : "Nothing plugged"))
    {
-      if (ImGui::Selectable("Nothing plugged", plugged == nullptr)) SetPrinter("");
+      if (ImGui::Selectable(Tr("Nothing plugged"), plugged == nullptr)) SetPrinter("");
       for (IPrinterDevice* device : board->PrinterCatalog())
       {
          if (ImGui::Selectable(device->Name(), device == plugged)) SetPrinter(device->Id());
@@ -260,14 +263,14 @@ void PeripheralsWindow::DrawPrinter()
       size_t pages = 0;
       for (const auto& page : dmp->Pages())
          if (!page.glyphs.empty() || !page.dots.empty()) ++pages;
-      ImGui::Text("Printed : %zu page(s), %zu character(s) of text", pages, text.size());
+      ImGui::Text(Tr("Printed : %zu page(s), %zu character(s) of text"), pages, text.size());
       const bool output = dmp->HasOutput();
       ImGui::BeginDisabled(!output);
-      if (ImGui::Button("Save as text...")) SaveOutput(Output::Text);
+      if (ImGui::Button(Tr("Save as text..."))) SaveOutput(Output::Text);
       ImGui::SameLine();
-      if (ImGui::Button("Save as PDF...")) SaveOutput(Output::Pdf);
+      if (ImGui::Button(Tr("Save as PDF..."))) SaveOutput(Output::Pdf);
       ImGui::SameLine();
-      if (ImGui::Button("New paper"))
+      if (ImGui::Button(Tr("New paper")))
       {
          const Emulation::CommandLock lock(emulation_);
          dmp->Clear();
@@ -296,7 +299,7 @@ void PeripheralsWindow::DrawPrinter()
 void PeripheralsWindow::DrawJoystick()
 {
    Motherboard* board = emulation_->GetEngine()->GetMotherboard();
-   ImGui::SeparatorText("Joystick port");
+   ImGui::SeparatorText(Tr("Joystick port"));
    static const char* kCommons[2] = { "COM1 (row 9)", "COM2 (row 6, through the first)" };
    static const char* kSwitches[7] = { "Up", "Down", "Left", "Right", "Fire bit 4", "Fire bit 5", "Fire bit 6" };
    for (int common = 0; common < 2; common++)
@@ -304,9 +307,9 @@ void PeripheralsWindow::DrawJoystick()
       ImGui::PushID(common);
       IJoystickDevice* device = board->GetJoystickPort()->Device(common);
       ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-      if (ImGui::BeginCombo(kCommons[common], device != nullptr ? device->Name() : "Nothing plugged"))
+      if (ImGui::BeginCombo(Tr(kCommons[common]), device != nullptr ? device->Name() : Tr("Nothing plugged")))
       {
-         if (ImGui::Selectable("Nothing plugged", device == nullptr)) SetJoystick(common, "");
+         if (ImGui::Selectable(Tr("Nothing plugged"), device == nullptr)) SetJoystick(common, "");
          for (IJoystickDevice* candidate : board->JoystickCatalog(common))
          {
             if (ImGui::Selectable(candidate->Name(), candidate == device)) SetJoystick(common, candidate->Id());
@@ -314,7 +317,7 @@ void PeripheralsWindow::DrawJoystick()
          ImGui::EndCombo();
       }
       if (common == 1 && ImGui::IsItemHovered())
-         ImGui::SetTooltip("As on the real CPC, the second joystick types the keys 6, 5, R, T, G, F, B and V");
+         ImGui::SetTooltip("%s", Tr("As on the real CPC, the second joystick types the keys 6, 5, R, T, G, F, B and V"));
       if (device != nullptr)
       {
          const unsigned char switches = device->Switches();
@@ -325,7 +328,7 @@ void PeripheralsWindow::DrawJoystick()
          }
       }
       if (device == board->GetAmxMouse())
-         ImGui::TextDisabled("Click on the CPC screen to hand the mouse over, Ctrl+Alt to take it back.");
+         ImGui::TextDisabled("%s", Tr("Click on the CPC screen to hand the mouse over, Ctrl+Alt to take it back."));
       ImGui::PopID();
    }
 }
@@ -337,17 +340,17 @@ void PeripheralsWindow::DrawAux()
 {
    EmulatorEngine* engine = emulation_->GetEngine();
    Motherboard* board = engine->GetMotherboard();
-   ImGui::SeparatorText("AUX socket (Plus)");
+   ImGui::SeparatorText(Tr("AUX socket (Plus)"));
    if (!engine->IsPLUS())
    {
-      ImGui::TextDisabled("Only on the CPC Plus and the GX4000.");
+      ImGui::TextDisabled("%s", Tr("Only on the CPC Plus and the GX4000."));
       return;
    }
    IAuxDevice* plugged = board->GetAuxPort()->Device();
    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
    if (ImGui::BeginCombo("##aux", plugged != nullptr ? plugged->Name() : "Nothing plugged"))
    {
-      if (ImGui::Selectable("Nothing plugged", plugged == nullptr)) SetAux("");
+      if (ImGui::Selectable(Tr("Nothing plugged"), plugged == nullptr)) SetAux("");
       for (IAuxDevice* device : board->AuxCatalog())
       {
          if (ImGui::Selectable(device->Name(), device == plugged)) SetAux(device->Id());
@@ -355,7 +358,7 @@ void PeripheralsWindow::DrawAux()
       ImGui::EndCombo();
    }
    if (plugged == board->GetTrojanPhazer())
-      ImGui::TextDisabled("Light on LPEN, trigger on Fire 2 : aim with the pointer, click to shoot.");
+      ImGui::TextDisabled("%s", Tr("Light on LPEN, trigger on Fire 2 : aim with the pointer, click to shoot."));
 }
 
 ///////////////////////////////////////////////////
@@ -381,7 +384,7 @@ void PeripheralsWindow::DrawSettings()
    add(board->GetAuxPort()->Device());
    if (devices.empty()) return;
 
-   ImGui::SeparatorText("Settings of the devices plugged");
+   ImGui::SeparatorText(Tr("Settings of the devices plugged"));
    for (IDevice* device : devices)
    {
       const std::string id = device->Id();
@@ -396,7 +399,7 @@ void PeripheralsWindow::DrawSettings()
             if (i > 0) ImGui::SameLine();
             if (ImGui::Button(buttons[i].label))
                message_ = emulation_->GetEngine()->PressDeviceButton(id, buttons[i].key) ? std::string()
-                                                                                          : std::string(buttons[i].key) + " : not available";
+                                                                                          : TrFormat("%s : not available", buttons[i].key);
             if (buttons[i].help != nullptr && buttons[i].help[0] != 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", buttons[i].help);
          }
          const IDevice::Setting* settings = nullptr;
@@ -404,9 +407,9 @@ void PeripheralsWindow::DrawSettings()
          const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
          if (ImGui::BeginTable("##settings", 3, flags))
          {
-            ImGui::TableSetupColumn("Setting", ImGuiTableColumnFlags_WidthFixed);
-            ImGui::TableSetupColumn("Value");
-            ImGui::TableSetupColumn("Note");
+            ImGui::TableSetupColumn(Tr("Setting"), ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn(Tr("Value"));
+            ImGui::TableSetupColumn(Tr("Note"));
             for (int i = 0; i < count; i++)
             {
                const IDevice::Setting& setting = settings[i];
@@ -459,15 +462,15 @@ void PeripheralsWindow::DrawSettings()
                {
                   const bool folder = (setting.type == IDevice::Setting::Type::Folder);
                   const std::string file = std::filesystem::u8path(value).filename().u8string();
-                  if (file.empty()) ImGui::TextDisabled("none");
+                  if (file.empty()) ImGui::TextDisabled("%s", Tr("none"));
                   else ImGui::TextUnformatted(file.c_str());
                   if (!file.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", value.c_str());
                   ImGui::SameLine();
-                  if (ImGui::SmallButton(folder ? "Choose..." : "Load...")) LoadDeviceFile(id, setting.key, setting.filter, folder);
+                  if (ImGui::SmallButton(folder ? Tr("Choose...") : Tr("Load..."))) LoadDeviceFile(id, setting.key, setting.filter, folder);
                   if (!value.empty())
                   {
                      ImGui::SameLine();
-                     if (ImGui::SmallButton("Remove")) SetDeviceSetting(id, setting.key, "");
+                     if (ImGui::SmallButton(Tr("Remove"))) SetDeviceSetting(id, setting.key, "");
                   }
                   break;
                }
@@ -492,7 +495,7 @@ void PeripheralsWindow::SetDeviceSetting(const std::string& id, const std::strin
       const Emulation::CommandLock lock(emulation_);
       ok = emulation_->GetEngine()->SetDeviceSetting(id, key, value);
    }
-   message_ = ok ? std::string() : key + " : " + value + " not taken";
+   message_ = ok ? std::string() : TrFormat("%s : %s not taken", key.c_str(), value.c_str());
 }
 
 ///////////////////////////////////////////////////
@@ -504,7 +507,7 @@ void PeripheralsWindow::DrawDefaults()
    MachineSettings* settings = engine->GetSettings();
    ImGui::Separator();
    ImGui::BeginDisabled(settings == nullptr);
-   if (ImGui::Button("Keep as the default of this machine"))
+   if (ImGui::Button(Tr("Keep as the default of this machine")))
    {
       Motherboard* board = engine->GetMotherboard();
       settings->SetExpansionChain(board->GetExpansionChain());
@@ -513,10 +516,10 @@ void PeripheralsWindow::DrawDefaults()
       settings->SetJoystickDevice(1, board->GetJoystickDeviceId(1));
       settings->SetAuxDevice(board->GetAuxDeviceId());
       engine->StoreDeviceSettings();
-      message_ = settings->Save() ? "Saved in the machine settings." : "The machine settings could not be saved.";
+      message_ = settings->Save() ? Tr("Saved in the machine settings.") : Tr("The machine settings could not be saved.");
    }
    ImGui::SameLine();
-   if (ImGui::Button("Back to the default"))
+   if (ImGui::Button(Tr("Back to the default")))
    {
       const Emulation::CommandLock lock(emulation_);
       engine->ApplyPeripherals();
@@ -641,6 +644,6 @@ void PeripheralsWindow::HandleDialogResults()
       }
       std::ofstream file(std::filesystem::u8path(path), std::ios::binary);
       file.write(content.data(), static_cast<std::streamsize>(content.size()));
-      message_ = file ? "Saved : " + path : "Could not write " + path;
+      message_ = file ? TrFormat("Saved : %s", path.c_str()) : TrFormat("Could not write %s", path.c_str());
    }
 }

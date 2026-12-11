@@ -75,7 +75,14 @@ set(SRCS
    GamepadInput.cpp
    GamepadInput.h
    KeyboardMap.cpp
+   Translate_fr.inc
+   Translate.h
+   Translate.cpp
+   CpcKeyboardWindow.h
+   CpcKeyboardWindow.cpp
+   MediaBrowser.cpp
    KeyboardMap.h
+   MediaBrowser.h
    CrtRenderer.cpp
    CrtRenderer.h
    SDLDisplay.cpp

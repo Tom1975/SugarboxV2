@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
@@ -27,8 +28,15 @@ public:
    float volume = 1.0f;
    bool mute = false;
    bool autoload = true;
+   // Language of the interface : "en", "fr", empty : the language of the system
+   std::string language;
    // Empty : Pictures/Sugarbox
    std::string screenshot_dir;
+   // Media loaded, the newest first (kRecentMedia at most)
+   static const int kRecentMedia = 12;
+   std::vector<std::string> recent_media;
+   // Folder shown by the media browser (empty : the current folder)
+   std::string browser_folder;
 
    // Display
    enum Scaling { SCALE_FIT, SCALE_INTEGER, SCALE_STRETCH };
@@ -65,4 +73,6 @@ public:
 
    // Folder of the screenshots taken with F12
    std::string GetScreenshotFolder() const;
+   // A media loaded : first of the recent ones
+   void AddRecentMedia(const std::string& path);
 };

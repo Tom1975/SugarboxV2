@@ -20,6 +20,7 @@
 #include <timeapi.h>
 #endif
 
+#include "Translate.h"
 #include "ConfigurationManager.h"
 #include "Emulation.h"
 #include "SettingsList.h"
@@ -74,7 +75,7 @@ namespace
       const char* GetNextSoundName() override { return nullptr; }
 
       // IUserInterfaceHost
-      void LoadMedia(const std::string& path) override;
+      void LoadMedia(const std::string& path, int drive = 0) override;
       void ToggleFullScreen() override;
       bool IsFullScreen() override;
       void Quit() override { running_ = false; }
@@ -449,7 +450,9 @@ namespace
       case SDL_EVENT_DROP_FILE:
          if (event.drop.data != nullptr && event.drop.windowID == main_window)
          {
-            LoadMedia(event.drop.data);
+            // On the button of a drive in the toolbar : that drive
+            const int drive = ui_.DriveAt(event.drop.x, event.drop.y);
+            LoadMedia(event.drop.data, drive < 0 ? 0 : drive);
          }
          break;
 
@@ -564,7 +567,7 @@ namespace
                mouse_rest_x_ = mouse_rest_y_ = 0.0f;
                wheel_rest_ = 0.0f;
                SDL_SetWindowRelativeMouseMode(window_, true);
-               ui_.Notify(std::string(mouse->MouseName()) + " : the mouse goes to the CPC (Ctrl+Alt to release it)");
+               ui_.Notify(TrFormat("%s : the mouse goes to the CPC (Ctrl+Alt to release it)", mouse->MouseName()));
             }
             break;
          }
@@ -608,7 +611,7 @@ namespace
          if (mouse_captured_ && (event.key.mod & SDL_KMOD_CTRL) != 0 && (event.key.mod & SDL_KMOD_ALT) != 0)
          {
             ReleaseMouse();
-            ui_.Notify("Mouse released");
+            ui_.Notify(Tr("Mouse released"));
          }
          break;
 
@@ -682,6 +685,7 @@ namespace
    // The preferences changed : what the running emulator uses now, then Sugarbox.ini
    void SugarboxSDL::ApplySettings()
    {
+      Translate::SetLanguage(Translate::FromCode(settings_.language));
       display_.SetScaling(static_cast<SDLDisplay::Scaling>(settings_.scaling));
       display_.SetSmooth(settings_.smooth);
       display_.SetShader(settings_.shader);
@@ -737,7 +741,7 @@ namespace
    }
 
    // Same handling as the drop on the Qt window
-   void SugarboxSDL::LoadMedia(const std::string& path)
+   void SugarboxSDL::LoadMedia(const std::string& path, int drive)
    {
       DataContainer* container = emulation_.CanLoad(path.c_str());
       if (container == nullptr)
@@ -748,6 +752,7 @@ namespace
          if (extension == ".csl")
          {
             emulation_.AddScript(file_path);
+            settings_.AddRecentMedia(path);
          }
          else
          {
@@ -761,18 +766,20 @@ namespace
          MediaManager::MEDIA_DISK, MediaManager::MEDIA_SNA, MediaManager::MEDIA_SNR, MediaManager::MEDIA_TAPE,
          MediaManager::MEDIA_BIN, MediaManager::MEDIA_CPR, MediaManager::MEDIA_XPR };
 
+      bool loaded = true;
       switch (media_manager.GetType(list_of_types))
       {
       case MediaManager::MEDIA_SNA:
          emulation_.LoadSnapshot(path.c_str());
          break;
       case MediaManager::MEDIA_DISK:
-         if (ui_.ConfirmDiskChange(0)) emulation_.LoadDisk(container, 0);
+         loaded = ui_.ConfirmDiskChange(drive) && emulation_.LoadDisk(container, drive) == 0;
+         if (loaded && drive != 0) ui_.Notify(TrFormat("Disk in drive B : %s", std::filesystem::u8path(path).filename().u8string().c_str()));
          break;
       case MediaManager::MEDIA_TAPE:
       {
          auto list = container->GetFileList();
-         if (!list.empty() && ui_.ConfirmTapeChange()) emulation_.LoadTape(list[0]);
+         loaded = !list.empty() && ui_.ConfirmTapeChange() && emulation_.LoadTape(list[0]) == 0;
          break;
       }
       case MediaManager::MEDIA_SNR:
@@ -789,8 +796,10 @@ namespace
          break;
       default:
          SDL_Log("Unsupported media : %s", path.c_str());
+         loaded = false;
          break;
       }
+      if (loaded) settings_.AddRecentMedia(path);
    }
 }
 

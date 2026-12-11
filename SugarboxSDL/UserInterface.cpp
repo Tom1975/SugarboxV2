@@ -11,6 +11,7 @@
 #include "Emulation.h"
 #include "ImageWriter.h"
 #include "SDLSound.h"
+#include "Translate.h"
 #include "UiStyle.h"
 
 namespace
@@ -121,6 +122,8 @@ bool UserInterface::Init(SDL_Window* window, SDLDisplay* display, Emulation* emu
       disk_save_filters_.push_back({ filter_strings_[1 + i * 2].c_str(), filter_strings_[2 + i * 2].c_str() });
    }
    media_filters_ = { { "Media", media_pattern_.c_str() }, kAllFiles };
+   media_browser_.Init(&disk_builder_, media_pattern_);
+   cpc_keyboard_.Init(emulation);
    return true;
 }
 
@@ -136,6 +139,62 @@ void UserInterface::Shutdown()
 void UserInterface::ProcessEvent(const SDL_Event& event)
 {
    if (initialised_) ImGui_ImplSDL3_ProcessEvent(&event);
+   switch (event.type)
+   {
+   case SDL_EVENT_DROP_BEGIN:
+   case SDL_EVENT_DROP_POSITION:
+      dragging_ = true;
+      drag_position_ = ImVec2(event.drop.x, event.drop.y);
+      break;
+   case SDL_EVENT_DROP_FILE:
+   case SDL_EVENT_DROP_COMPLETE:
+      dragging_ = false;
+      break;
+   default:
+      break;
+   }
+}
+
+int UserInterface::DriveAt(float x, float y) const
+{
+   if (!initialised_ || !host_->GetSettings().show_toolbar) return -1;
+   for (int drive = 0; drive < 2; drive++)
+   {
+      if (x >= drive_button_min_[drive].x && x < drive_button_max_[drive].x && y >= drive_button_min_[drive].y && y < drive_button_max_[drive].y)
+      {
+         return drive;
+      }
+   }
+   return -1;
+}
+
+void UserInterface::AddRecent(const std::string& path)
+{
+   host_->GetSettings().AddRecentMedia(path);
+}
+
+void UserInterface::HandleBrowserAction(const MediaBrowser::Action& action)
+{
+   switch (action.kind)
+   {
+   case MediaBrowser::Action::OPEN:
+      host_->LoadMedia(action.path);
+      break;
+   case MediaBrowser::Action::INSERT_DISK:
+      if (ConfirmDiskChange(action.drive) && emulation_->LoadDisk(action.path.c_str(), action.drive) == 0) AddRecent(action.path);
+      break;
+   case MediaBrowser::Action::RUN_FILE:
+      if (ConfirmDiskChange(0))
+      {
+         // The RUN is typed when the disk is in the drive
+         emulation_->SetNextRun(action.file);
+         if (emulation_->LoadDisk(action.path.c_str(), 0) == 0) AddRecent(action.path);
+         else emulation_->SetNextRun(std::string());
+      }
+      break;
+   default:
+      break;
+   }
 }
 
 void UserInterface::RenderPlatformWindows()
@@ -239,6 +298,9 @@ void UserInterface::BuildFrame(const Statistics& statistics)
    debugger_.Draw();
    peripherals_.Draw();
    settings_dialog_.Draw();
+   HandleBrowserAction(media_browser_.Draw(host_->GetSettings()));
+   DrawTapeWindow();
+   cpc_keyboard_.Draw();
    popup_open_ = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 
    ImGui::Render();
@@ -290,24 +352,24 @@ void UserInterface::DrawDiskMenu(int drive)
    EmulatorEngine* engine = emulation_->GetEngine();
    const bool disk_present = emulation_->IsDiskPresent(drive);
 
-   if (ImGui::MenuItem("Insert...")) OpenDialog(DLG_INSERT_DISK, drive);
-   if (ImGui::BeginMenu("Insert blank disk"))
+   if (ImGui::MenuItem(Tr("Insert..."))) OpenDialog(DLG_INSERT_DISK, drive);
+   if (ImGui::BeginMenu(Tr("Insert blank disk")))
    {
-      if (ImGui::MenuItem("Vendor format") && ConfirmDiskChange(drive)) emulation_->InsertBlankDisk(drive, IDisk::VENDOR);
-      if (ImGui::MenuItem("Data format") && ConfirmDiskChange(drive)) emulation_->InsertBlankDisk(drive, IDisk::DATA);
+      if (ImGui::MenuItem(Tr("Vendor format")) && ConfirmDiskChange(drive)) emulation_->InsertBlankDisk(drive, IDisk::VENDOR);
+      if (ImGui::MenuItem(Tr("Data format")) && ConfirmDiskChange(drive)) emulation_->InsertBlankDisk(drive, IDisk::DATA);
       ImGui::EndMenu();
    }
-   if (ImGui::MenuItem("Flip", nullptr, false, disk_present))
+   if (ImGui::MenuItem(Tr("Flip"), nullptr, false, disk_present))
    {
       const Emulation::CommandLock lock(emulation_);
       engine->FlipDisk(drive);
    }
-   if (ImGui::MenuItem("Eject", nullptr, false, disk_present) && ConfirmDiskChange(drive))
+   if (ImGui::MenuItem(Tr("Eject"), nullptr, false, disk_present) && ConfirmDiskChange(drive))
    {
       const Emulation::CommandLock lock(emulation_);
       engine->Eject(drive);
    }
-   if (ImGui::MenuItem("Save as...", nullptr, false, disk_present)) OpenDialog(DLG_SAVE_DISK, drive);
+   if (ImGui::MenuItem(Tr("Save as..."), nullptr, false, disk_present)) OpenDialog(DLG_SAVE_DISK, drive);
 }
 
 void UserInterface::DrawMenuBar()
@@ -317,17 +379,33 @@ void UserInterface::DrawMenuBar()
 
    EmulatorEngine* engine = emulation_->GetEngine();
 
-   if (ImGui::BeginMenu("File"))
+   if (ImGui::BeginMenu(Tr("File")))
    {
-      if (ImGui::MenuItem("Open media...")) OpenDialog(DLG_OPEN_MEDIA);
-      if (ImGui::MenuItem("Run CSL script...")) OpenDialog(DLG_RUN_SCRIPT);
+      if (ImGui::MenuItem(Tr("Open media..."))) OpenDialog(DLG_OPEN_MEDIA);
+      if (ImGui::MenuItem(Tr("Media browser..."))) media_browser_.Open();
+      AppSettings& recent = host_->GetSettings();
+      if (ImGui::BeginMenu(Tr("Recent media"), !recent.recent_media.empty()))
+      {
+         std::string chosen;
+         for (const auto& path : recent.recent_media)
+         {
+            if (ImGui::MenuItem(std::filesystem::u8path(path).filename().u8string().c_str())) chosen = path;
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", path.c_str());
+         }
+         ImGui::Separator();
+         if (ImGui::MenuItem(Tr("Clear the list"))) recent.recent_media.clear();
+         ImGui::EndMenu();
+         // After the loop : loading changes the list
+         if (!chosen.empty()) host_->LoadMedia(chosen);
+      }
+      if (ImGui::MenuItem(Tr("Run CSL script..."))) OpenDialog(DLG_RUN_SCRIPT);
       ImGui::Separator();
-      if (ImGui::MenuItem("Autoload", nullptr, emulation_->IsAutoloadEnabled()))
+      if (ImGui::MenuItem(Tr("Autoload"), nullptr, emulation_->IsAutoloadEnabled()))
       {
          emulation_->ToggleAutoload();
          host_->GetSettings().autoload = emulation_->IsAutoloadEnabled();
       }
-      if (ImGui::MenuItem("Type the clipboard text", nullptr, false, SDL_HasClipboardText()))
+      if (ImGui::MenuItem(Tr("Type the clipboard text"), nullptr, false, SDL_HasClipboardText()))
       {
          char* text = SDL_GetClipboardText();
          if (text != nullptr)
@@ -337,17 +415,18 @@ void UserInterface::DrawMenuBar()
          }
       }
       ImGui::Separator();
-      if (ImGui::MenuItem("Settings...")) settings_dialog_.Open();
+      if (ImGui::MenuItem(Tr("Settings..."))) settings_dialog_.Open();
       ImGui::Separator();
-      if (ImGui::MenuItem("Exit")) host_->Quit();
+      if (ImGui::MenuItem(Tr("Exit"))) host_->Quit();
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Control"))
+   if (ImGui::BeginMenu(Tr("Control")))
    {
-      if (ImGui::MenuItem("Power on / off")) emulation_->HardReset();
-      if (ImGui::MenuItem("Pause", nullptr, !emulation_->EmulationRun())) emulation_->Pause();
-      if (ImGui::BeginMenu("Speed"))
+      if (ImGui::MenuItem(Tr("Power on / off"))) emulation_->HardReset();
+      if (ImGui::MenuItem(Tr("Pause"), nullptr, !emulation_->EmulationRun())) emulation_->Pause();
+      if (ImGui::MenuItem(Tr("CPC keyboard..."), nullptr, cpc_keyboard_.IsOpen())) cpc_keyboard_.Open();
+      if (ImGui::BeginMenu(Tr("Speed")))
       {
          static const int speeds[] = { 10, 50, 100, 150, 200, 400 };
          for (const int speed : speeds)
@@ -357,16 +436,16 @@ void UserInterface::DrawMenuBar()
             if (ImGui::MenuItem(label, nullptr, IsSpeed(SPEED_CUSTOM, speed))) SetSpeed(SPEED_CUSTOM, speed);
          }
          ImGui::Separator();
-         if (ImGui::MenuItem("G-Sync / FreeSync (frames paced, sound follows)", nullptr, IsSpeed(SPEED_GSYNC, 0))) SetSpeed(SPEED_GSYNC, 0);
-         if (ImGui::MenuItem("Sound", nullptr, IsSpeed(SPEED_SOUND, 0))) SetSpeed(SPEED_SOUND, 0);
-         if (ImGui::MenuItem("Screen refresh (VSync)", nullptr, IsSpeed(SPEED_VSYNC, 0))) SetSpeed(SPEED_VSYNC, 0);
-         if (ImGui::MenuItem("Maximum", nullptr, IsSpeed(SPEED_FULL, 0))) SetSpeed(SPEED_FULL, 0);
+         if (ImGui::MenuItem(Tr("G-Sync / FreeSync (frames paced, sound follows)"), nullptr, IsSpeed(SPEED_GSYNC, 0))) SetSpeed(SPEED_GSYNC, 0);
+         if (ImGui::MenuItem(Tr("Sound"), nullptr, IsSpeed(SPEED_SOUND, 0))) SetSpeed(SPEED_SOUND, 0);
+         if (ImGui::MenuItem(Tr("Screen refresh (VSync)"), nullptr, IsSpeed(SPEED_VSYNC, 0))) SetSpeed(SPEED_VSYNC, 0);
+         if (ImGui::MenuItem(Tr("Maximum"), nullptr, IsSpeed(SPEED_FULL, 0))) SetSpeed(SPEED_FULL, 0);
          ImGui::EndMenu();
       }
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Machine"))
+   if (ImGui::BeginMenu(Tr("Machine")))
    {
       MachineSettings* current = engine->GetSettings();
       SettingsList* machines = host_->GetMachines();
@@ -389,14 +468,14 @@ void UserInterface::DrawMenuBar()
    }
 
    const bool fdc_present = engine->GetSettings() == nullptr || engine->GetSettings()->FDCPlugged();
-   if (ImGui::BeginMenu("Disk", fdc_present))
+   if (ImGui::BeginMenu(Tr("Disk"), fdc_present))
    {
-      if (ImGui::BeginMenu("Drive A"))
+      if (ImGui::BeginMenu(Tr("Drive A")))
       {
          DrawDiskMenu(0);
          ImGui::EndMenu();
       }
-      if (ImGui::BeginMenu("Drive B"))
+      if (ImGui::BeginMenu(Tr("Drive B")))
       {
          DrawDiskMenu(1);
          ImGui::EndMenu();
@@ -404,36 +483,38 @@ void UserInterface::DrawMenuBar()
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Tape"))
+   if (ImGui::BeginMenu(Tr("Tape")))
    {
-      if (ImGui::MenuItem("Insert...")) OpenDialog(DLG_INSERT_TAPE);
-      if (ImGui::MenuItem("Save as...")) OpenDialog(DLG_SAVE_TAPE);
+      if (ImGui::MenuItem(Tr("Tape recorder..."), nullptr, tape_window_open_)) tape_window_open_ = !tape_window_open_;
       ImGui::Separator();
-      if (ImGui::MenuItem("Play")) emulation_->TapePlay();
-      if (ImGui::MenuItem("Record")) emulation_->TapeRecord();
-      if (ImGui::MenuItem("Pause")) emulation_->TapePause();
-      if (ImGui::MenuItem("Stop")) emulation_->TapeStop();
-      if (ImGui::MenuItem("Rewind")) emulation_->TapeRewind();
-      if (ImGui::MenuItem("Fast forward")) emulation_->TapeFastForward();
+      if (ImGui::MenuItem(Tr("Insert..."))) OpenDialog(DLG_INSERT_TAPE);
+      if (ImGui::MenuItem(Tr("Save as..."))) OpenDialog(DLG_SAVE_TAPE);
+      ImGui::Separator();
+      if (ImGui::MenuItem(Tr("Play"))) emulation_->TapePlay();
+      if (ImGui::MenuItem(Tr("Record"))) emulation_->TapeRecord();
+      if (ImGui::MenuItem(Tr("Pause"))) emulation_->TapePause();
+      if (ImGui::MenuItem(Tr("Stop"))) emulation_->TapeStop();
+      if (ImGui::MenuItem(Tr("Rewind"))) emulation_->TapeRewind();
+      if (ImGui::MenuItem(Tr("Fast forward"))) emulation_->TapeFastForward();
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Snapshot"))
+   if (ImGui::BeginMenu(Tr("Snapshot")))
    {
       const bool quick_available = engine->IsQuickSnapAvailable();
-      if (ImGui::MenuItem("Load...")) OpenDialog(DLG_LOAD_SNA);
-      if (ImGui::MenuItem("Save...")) OpenDialog(DLG_SAVE_SNA);
-      if (ImGui::MenuItem("Quick load", nullptr, false, quick_available)) emulation_->QuickLoadsnapshot();
-      if (ImGui::MenuItem("Quick save", nullptr, false, quick_available)) emulation_->QuickSavesnapshot();
+      if (ImGui::MenuItem(Tr("Load..."))) OpenDialog(DLG_LOAD_SNA);
+      if (ImGui::MenuItem(Tr("Save..."))) OpenDialog(DLG_SAVE_SNA);
+      if (ImGui::MenuItem(Tr("Quick load"), nullptr, false, quick_available)) emulation_->QuickLoadsnapshot();
+      if (ImGui::MenuItem(Tr("Quick save"), nullptr, false, quick_available)) emulation_->QuickSavesnapshot();
       ImGui::Separator();
-      if (ImGui::MenuItem("Play a record (SNR)...")) OpenDialog(DLG_LOAD_SNR);
-      if (ImGui::MenuItem("Stop the playback", nullptr, false, engine->IsSnrReplaying()))
+      if (ImGui::MenuItem(Tr("Play a record (SNR)..."))) OpenDialog(DLG_LOAD_SNR);
+      if (ImGui::MenuItem(Tr("Stop the playback"), nullptr, false, engine->IsSnrReplaying()))
       {
          const Emulation::CommandLock lock(emulation_);
          engine->StopPlayback();
       }
-      if (ImGui::MenuItem("Record (SNR)...")) OpenDialog(DLG_RECORD_SNR);
-      if (ImGui::MenuItem("Stop the record", nullptr, false, engine->IsSnrRecording()))
+      if (ImGui::MenuItem(Tr("Record (SNR)..."))) OpenDialog(DLG_RECORD_SNR);
+      if (ImGui::MenuItem(Tr("Stop the record"), nullptr, false, engine->IsSnrRecording()))
       {
          const Emulation::CommandLock lock(emulation_);
          engine->StopRecord();
@@ -441,44 +522,44 @@ void UserInterface::DrawMenuBar()
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Cartridge"))
+   if (ImGui::BeginMenu(Tr("Cartridge")))
    {
-      if (ImGui::MenuItem("Load...")) OpenDialog(DLG_LOAD_CPR);
+      if (ImGui::MenuItem(Tr("Load..."))) OpenDialog(DLG_LOAD_CPR);
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Debug"))
+   if (ImGui::BeginMenu(Tr("Debug")))
    {
       debugger_.DrawMenu();
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Display"))
+   if (ImGui::BeginMenu(Tr("Display")))
    {
-      if (ImGui::MenuItem("Full screen", "Alt+Enter", host_->IsFullScreen())) host_->ToggleFullScreen();
+      if (ImGui::MenuItem(Tr("Full screen"), "Alt+Enter", host_->IsFullScreen())) host_->ToggleFullScreen();
       AppSettings& bars = host_->GetSettings();
-      ImGui::MenuItem("Toolbar", nullptr, &bars.show_toolbar);
-      ImGui::MenuItem("Status bar", nullptr, &bars.show_status_bar);
+      ImGui::MenuItem(Tr("Toolbar"), nullptr, &bars.show_toolbar);
+      ImGui::MenuItem(Tr("Status bar"), nullptr, &bars.show_status_bar);
       ImGui::Separator();
-      if (ImGui::MenuItem("Screenshot", "F12")) QuickScreenshot();
-      if (ImGui::MenuItem("Screenshot as shown (display effects)", "Shift+F12")) QuickScreenshot(true);
-      if (ImGui::MenuItem("Save screenshot as...")) OpenDialog(DLG_SAVE_SCREENSHOT);
+      if (ImGui::MenuItem(Tr("Screenshot"), "F12")) QuickScreenshot();
+      if (ImGui::MenuItem(Tr("Screenshot as shown (display effects)"), "Shift+F12")) QuickScreenshot(true);
+      if (ImGui::MenuItem(Tr("Save screenshot as..."))) OpenDialog(DLG_SAVE_SCREENSHOT);
       ImGui::EndMenu();
    }
 
-   if (ImGui::BeginMenu("Sound"))
+   if (ImGui::BeginMenu(Tr("Sound")))
    {
       // Kept in the preferences, saved at exit
       AppSettings& settings = host_->GetSettings();
       bool muted = sound_->IsMuted();
-      if (ImGui::MenuItem("Mute", nullptr, muted))
+      if (ImGui::MenuItem(Tr("Mute"), nullptr, muted))
       {
          sound_->Mute(!muted);
          settings.mute = !muted;
       }
       float volume = sound_->GetVolume() * 100.0f;
       ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-      if (ImGui::SliderFloat("Volume", &volume, 0.0f, 100.0f, "%.0f %%"))
+      if (ImGui::SliderFloat(Tr("Volume"), &volume, 0.0f, 100.0f, "%.0f %%"))
       {
          sound_->SetVolume(volume / 100.0f);
          settings.volume = volume / 100.0f;
@@ -514,10 +595,18 @@ void UserInterface::DrawDriveStatus(int drive)
       ImGui::Text("%02d", engine->GetFDC()->GetCurrentTrack(drive));
    }
    ImGui::EndGroup();
-   if (status != 0 && ImGui::IsItemHovered())
+   const std::string popup = "##drivepanel" + std::to_string(drive);
+   if (ImGui::IsItemHovered())
    {
       const char* path = engine->GetFDC()->GetDiskPath(drive);
-      if (path != nullptr && path[0] != 0) ImGui::SetTooltip("%s", path);
+      ImGui::SetTooltip("%s%s%s", (status != 0 && path != nullptr) ? path : "", (status != 0 && path != nullptr && path[0] != 0) ? "\n" : "",
+         Tr("Click : the drive"));
+   }
+   if (ImGui::IsItemClicked()) ImGui::OpenPopup(popup.c_str());
+   if (ImGui::BeginPopup(popup.c_str()))
+   {
+      DrawDrivePanel(drive);
+      ImGui::EndPopup();
    }
 }
 
@@ -543,7 +632,7 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
       EmulatorEngine* engine = emulation_->GetEngine();
       if (!emulation_->EmulationRun())
       {
-         ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "Paused");
+         ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s", Tr("Paused"));
       }
       else
       {
@@ -551,7 +640,7 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
       }
       if (ImGui::IsItemHovered())
       {
-         ImGui::SetTooltip("%.1f frames/s emulated, %.1f shown", statistics.emulated_frames, statistics.shown_frames);
+         ImGui::SetTooltip(Tr("%.1f frames/s emulated, %.1f shown"), statistics.emulated_frames, statistics.shown_frames);
       }
 
       if (engine->GetSettings() == nullptr || engine->GetSettings()->FDCPlugged())
@@ -565,7 +654,9 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
       {
          const unsigned int counter = engine->GetTape()->GetCounter();
          ImGui::SameLine(0.0f, ImGui::GetFontSize());
-         ImGui::Text("Tape %02u:%02u / %02u:%02u", counter / 60, counter % 60, tape_length / 60, tape_length % 60);
+         ImGui::Text("%s %02u:%02u / %02u:%02u", Tr("Tape"), counter / 60, counter % 60, tape_length / 60, tape_length % 60);
+         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr("Click : the tape recorder"));
+         if (ImGui::IsItemClicked()) tape_window_open_ = true;
       }
 
       peripherals_.DrawStatus();
@@ -573,7 +664,7 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
       if (sound_->IsMuted())
       {
          ImGui::SameLine(0.0f, ImGui::GetFontSize());
-         ImGui::TextDisabled("Muted");
+         ImGui::TextDisabled("%s", Tr("Muted"));
       }
 
    }
@@ -588,8 +679,8 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
 bool UserInterface::Confirm(const char* message)
 {
    const SDL_MessageBoxButtonData buttons[] = {
-      { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel" },
-      { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Continue" } };
+      { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, Tr("Cancel") },
+      { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, Tr("Continue") } };
    SDL_MessageBoxData data = {};
    data.flags = SDL_MESSAGEBOX_WARNING;
    data.window = window_;
@@ -605,14 +696,14 @@ bool UserInterface::ConfirmDiskChange(int drive)
 {
    if (!emulation_->GetEngine()->IsDiskModified(drive)) return true;
    return Confirm(drive == 0
-      ? "The disk in drive A was modified, and not saved.\nContinue, and lose the changes ?"
-      : "The disk in drive B was modified, and not saved.\nContinue, and lose the changes ?");
+      ? Tr("The disk in drive A was modified, and not saved.\nContinue, and lose the changes ?")
+      : Tr("The disk in drive B was modified, and not saved.\nContinue, and lose the changes ?"));
 }
 
 bool UserInterface::ConfirmTapeChange()
 {
    if (!emulation_->GetEngine()->IsTapeChanged()) return true;
-   return Confirm("The tape was modified, and not saved.\nContinue, and lose the changes ?");
+   return Confirm(Tr("The tape was modified, and not saved.\nContinue, and lose the changes ?"));
 }
 
 void UserInterface::OpenDialog(DialogKind kind, int drive)
@@ -708,7 +799,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
    }
 
    case DLG_INSERT_DISK:
-      if (ConfirmDiskChange(result.drive)) emulation_->LoadDisk(path.c_str(), result.drive);
+      if (ConfirmDiskChange(result.drive) && emulation_->LoadDisk(path.c_str(), result.drive) == 0) AddRecent(path);
       break;
 
    case DLG_SAVE_DISK:
@@ -738,7 +829,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
    }
 
    case DLG_INSERT_TAPE:
-      if (ConfirmTapeChange()) emulation_->LoadTape(path.c_str());
+      if (ConfirmTapeChange() && emulation_->LoadTape(path.c_str()) == 0) AddRecent(path);
       break;
 
    case DLG_SAVE_TAPE:
@@ -763,6 +854,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
    case DLG_LOAD_SNA:
       emulation_->LoadSnapshot(path.c_str());
+      AddRecent(path);
       break;
 
    case DLG_SAVE_SNA:
@@ -772,6 +864,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
    case DLG_LOAD_SNR:
       emulation_->LoadSnr(path.c_str());
+      AddRecent(path);
       break;
 
    case DLG_RECORD_SNR:
@@ -782,6 +875,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
    case DLG_LOAD_CPR:
       if (extension == "xpr") emulation_->LoadXpr(path.c_str());
       else emulation_->LoadCpr(path.c_str());
+      AddRecent(path);
       break;
 
    case DLG_SAVE_SCREENSHOT:
@@ -866,17 +960,21 @@ void UserInterface::DrawToolbar()
       using UiStyle::Icon;
       auto same_line = []() { ImGui::SameLine(); };
 
-      if (UiStyle::IconButton("##open", Icon::Open, "Open media (disk, tape, snapshot, cartridge...)")) OpenDialog(DLG_OPEN_MEDIA);
+      if (UiStyle::IconButton("##open", Icon::Open, "Media browser : disks with their catalogue, tapes, snapshots, cartridges\nRight click : system file dialog", true, media_browser_.IsOpen()))
+      {
+         media_browser_.Open();
+      }
+      if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) OpenDialog(DLG_OPEN_MEDIA);
       same_line();
       UiStyle::ToolbarSeparator();
       same_line();
       if (UiStyle::IconButton("##power", Icon::Power, "Power off and on")) emulation_->HardReset();
       same_line();
       const bool running = emulation_->EmulationRun();
-      if (UiStyle::IconButton("##pause", running ? Icon::Pause : Icon::Play, running ? "Pause" : "Run", true, !running)) emulation_->Pause();
+      if (UiStyle::IconButton("##pause", running ? Icon::Pause : Icon::Play, running ? Tr("Pause") : Tr("Run"), true, !running)) emulation_->Pause();
       same_line();
       const bool turbo = IsSpeed(SPEED_FULL, 0);
-      if (UiStyle::IconButton("##turbo", Icon::Turbo, turbo ? "Back to the normal speed" : "Maximum speed", true, turbo))
+      if (UiStyle::IconButton("##turbo", Icon::Turbo, turbo ? Tr("Back to the normal speed") : Tr("Maximum speed"), true, turbo))
       {
          if (turbo) RestoreSpeed();
          else SetSpeed(SPEED_FULL, 0);
@@ -888,22 +986,30 @@ void UserInterface::DrawToolbar()
       const bool fdc_present = engine->GetSettings() == nullptr || engine->GetSettings()->FDCPlugged();
       for (int drive = 0; drive < 2; drive++)
       {
-         std::string tooltip = std::string("Drive ") + static_cast<char>('A' + drive) + " : ";
          const char* path = emulation_->IsDiskPresent(drive) ? engine->GetFDC()->GetDiskPath(drive) : nullptr;
-         tooltip += (path != nullptr && path[0] != 0) ? std::filesystem::u8path(path).filename().u8string() : std::string("no disk");
-         tooltip += "\nClick : insert a disk";
+         const std::string tooltip = TrFormat("Drive %c : %s\nClick : insert a disk. Or drop a disk file here.", 'A' + drive,
+            (path != nullptr && path[0] != 0) ? std::filesystem::u8path(path).filename().u8string().c_str() : Tr("no disk"));
+         const ImVec2 at = ImGui::GetCursorScreenPos();
+         const float button = ImGui::GetFrameHeight();
+         drive_button_min_[drive] = ImVec2(at.x - viewport->Pos.x, at.y - viewport->Pos.y);
+         drive_button_max_[drive] = ImVec2(drive_button_min_[drive].x + button, drive_button_min_[drive].y + button);
          if (UiStyle::IconButton(drive == 0 ? "##diska" : "##diskb", Icon::Disk, tooltip.c_str(), fdc_present, path != nullptr && path[0] != 0,
             drive == 0 ? "A" : "B"))
          {
             OpenDialog(DLG_INSERT_DISK, drive);
          }
+         // A file dragged over the button : it goes to this drive
+         if (dragging_ && DriveAt(drag_position_.x, drag_position_.y) == drive)
+         {
+            ImGui::GetWindowDrawList()->AddRect(at, ImVec2(at.x + button, at.y + button), UiStyle::Accent(), style.FrameRounding, 0, 2.0f);
+         }
          same_line();
       }
       const bool tape = engine->GetTape()->IsTapeInserted();
-      if (UiStyle::IconButton("##tape", Icon::Tape, "Insert a tape", true, tape)) OpenDialog(DLG_INSERT_TAPE);
+      if (UiStyle::IconButton("##tape", Icon::Tape, Tr("Tape recorder"), true, tape || tape_window_open_)) tape_window_open_ = !tape_window_open_;
       same_line();
       const bool playing = engine->GetTape()->IsPlayOn();
-      if (UiStyle::IconButton("##tapeplay", playing ? Icon::Stop : Icon::Play, playing ? "Stop the tape" : "Play the tape", tape))
+      if (UiStyle::IconButton("##tapeplay", playing ? Icon::Stop : Icon::Play, playing ? Tr("Stop the tape") : Tr("Play the tape"), tape))
       {
          if (playing) emulation_->TapeStop();
          else emulation_->TapePlay();
@@ -924,15 +1030,17 @@ void UserInterface::DrawToolbar()
       same_line();
 
       // On the right : sound, full screen, debugger, settings
-      const float buttons = 4.0f;
+      const float buttons = 5.0f;
       const float right = ImGui::GetWindowContentRegionMax().x - buttons * ImGui::GetFrameHeight() - (buttons - 1.0f) * ImGui::GetStyle().ItemSpacing.x;
       if (right > ImGui::GetCursorPosX()) ImGui::SetCursorPosX(right);
       const bool muted = sound_->IsMuted();
-      if (UiStyle::IconButton("##mute", muted ? Icon::Mute : Icon::Sound, muted ? "Sound on" : "Mute", true, muted))
+      if (UiStyle::IconButton("##mute", muted ? Icon::Mute : Icon::Sound, muted ? Tr("Sound on") : Tr("Mute"), true, muted))
       {
          sound_->Mute(!muted);
          host_->GetSettings().mute = !muted;
       }
+      same_line();
+      if (UiStyle::IconButton("##keyboard", Icon::Keyboard, Tr("CPC keyboard"), true, cpc_keyboard_.IsOpen())) cpc_keyboard_.Open();
       same_line();
       if (UiStyle::IconButton("##fullscreen", Icon::FullScreen, "Full screen (Alt+Enter)", true, host_->IsFullScreen())) host_->ToggleFullScreen();
       same_line();
@@ -965,11 +1073,11 @@ void UserInterface::Screenshot(const std::string& path, bool shown)
    const bool captured = shown ? display_->CaptureShownRGBA(rgba, width, height) : display_->CaptureFrameRGBA(rgba, width, height);
    if (captured && ImageWriter::SavePng(path.c_str(), rgba.data(), width, height))
    {
-      ShowMessage("Screenshot : " + std::filesystem::u8path(path).filename().u8string());
+      ShowMessage(TrFormat("Screenshot : %s", std::filesystem::u8path(path).filename().u8string().c_str()));
    }
    else
    {
-      ShowMessage("Screenshot failed : " + path);
+      ShowMessage(TrFormat("Screenshot failed : %s", path.c_str()));
    }
 }
 
@@ -992,4 +1100,149 @@ void UserInterface::QuickScreenshot(bool shown)
       path = folder / (std::string(name) + "_" + std::to_string(index) + ".png");
    }
    Screenshot(path.u8string(), shown);
+}
+
+void UserInterface::DrawDrivePanel(int drive)
+{
+   EmulatorEngine* engine = emulation_->GetEngine();
+   ImGui::SeparatorText(drive == 0 ? Tr("Drive A") : Tr("Drive B"));
+   if (emulation_->IsDiskPresent(drive))
+   {
+      const char* path = engine->GetFDC()->GetDiskPath(drive);
+      if (path != nullptr && path[0] != 0)
+      {
+         ImGui::TextUnformatted(std::filesystem::u8path(path).filename().u8string().c_str());
+         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", path);
+      }
+      // Head : the track under it, the side, the sector last read
+      ImGui::TextDisabled("%s %02d   %s %d   %s #%02X", Tr("Track"), engine->GetFDC()->GetCurrentTrack(drive), Tr("Side"),
+         engine->GetFDC()->GetCurrentSide(drive), Tr("Sector"), engine->GetFDC()->GetCurrentSector(drive) & 0xFF);
+      bool protection = engine->GetFDC()->IsDiskWriteProtected(drive);
+      if (ImGui::Checkbox(Tr("Write protected"), &protection))
+      {
+         const Emulation::CommandLock lock(emulation_);
+         engine->GetFDC()->SetWriteProtection(protection, drive);
+      }
+      if (engine->IsDiskModified(drive)) ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "%s", Tr("Modified, not saved"));
+   }
+   else
+   {
+      ImGui::TextDisabled("%s", Tr("No disk"));
+   }
+   ImGui::Separator();
+   DrawDiskMenu(drive);
+}
+
+void UserInterface::DrawTapeWindow()
+{
+   if (!tape_window_open_) return;
+   const float font = ImGui::GetFontSize();
+   ImGui::SetNextWindowSize(ImVec2(font * 24.0f, font * 22.0f), ImGuiCond_FirstUseEver);
+   const std::string title = std::string(Tr("Tape recorder")) + "###taperecorder";
+   if (ImGui::Begin(title.c_str(), &tape_window_open_, ImGuiWindowFlags_NoFocusOnAppearing))
+   {
+      CTape* tape = emulation_->GetEngine()->GetTape();
+      const bool inserted = tape->IsTapeInserted();
+      const std::string path = inserted ? tape->GetTapePath() : std::string();
+      if (inserted)
+      {
+         ImGui::TextUnformatted(path.empty() ? Tr("Tape") : std::filesystem::u8path(path).filename().u8string().c_str());
+         if (!path.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", path.c_str());
+      }
+      else
+      {
+         ImGui::TextDisabled("%s", Tr("No tape"));
+      }
+
+      // Counter, and the position on the tape : a click on the bar winds the tape there
+      const unsigned int counter = tape->GetCounter();
+      const unsigned int length = tape->LengthOfTape();
+      ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
+      ImGui::Text("%02u:%02u", counter / 60, counter % 60);
+      ImGui::PopFont();
+      ImGui::SameLine();
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextDisabled("/ %02u:%02u   %s", length / 60, length % 60,
+         tape->IsRecordOn() ? Tr("Recording") : (tape->IsPlayOn() ? Tr("Playing") : Tr("Stopped")));
+      ImGui::ProgressBar(length > 0 ? static_cast<float>(counter) / length : 0.0f, ImVec2(-FLT_MIN, font * 0.5f), "");
+      if (inserted && length > 0 && ImGui::IsItemHovered())
+      {
+         const float fraction = (ImGui::GetIO().MousePos.x - ImGui::GetItemRectMin().x) / ImGui::GetItemRectSize().x;
+         const unsigned int target = static_cast<unsigned int>(SDL_clamp(fraction, 0.0f, 1.0f) * length);
+         ImGui::SetTooltip("%02u:%02u", target / 60, target % 60);
+         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+         {
+            const Emulation::CommandLock lock(emulation_);
+            tape->SetTapePosition(target);
+         }
+      }
+
+      // Keys of the recorder
+      using UiStyle::Icon;
+      if (UiStyle::IconButton("##rewind", Icon::Rewind, Tr("Rewind"), inserted)) emulation_->TapeRewind();
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##play", Icon::Play, Tr("Play"), inserted, tape->IsPlayOn() && !tape->IsRecordOn())) emulation_->TapePlay();
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##pause", Icon::Pause, Tr("Pause"), inserted)) emulation_->TapePause();
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##stop", Icon::Stop, Tr("Stop"), inserted)) emulation_->TapeStop();
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##forward", Icon::Turbo, Tr("Fast forward"), inserted)) emulation_->TapeFastForward();
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##record", Icon::Record, Tr("Record"), true, tape->IsRecordOn())) emulation_->TapeRecord();
+      ImGui::SameLine();
+      UiStyle::ToolbarSeparator();
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##insert", Icon::Open, Tr("Insert a tape..."))) OpenDialog(DLG_INSERT_TAPE);
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##save", Icon::QuickSave, Tr("Save the tape as..."), inserted)) OpenDialog(DLG_SAVE_TAPE);
+      ImGui::SameLine();
+      if (UiStyle::IconButton("##eject", Icon::Eject, Tr("Eject"), inserted) && ConfirmTapeChange())
+      {
+         const Emulation::CommandLock lock(emulation_);
+         tape->Eject();
+      }
+
+      // Blocks : read again under the lock when the tape changes
+      const int count = inserted ? tape->GetNbBlocks() : 0;
+      if (count != tape_blocks_count_ || path != tape_blocks_path_)
+      {
+         const Emulation::CommandLock lock(emulation_);
+         tape_blocks_.clear();
+         tape_blocks_count_ = tape->IsTapeInserted() ? tape->GetNbBlocks() : 0;
+         tape_blocks_path_ = path;
+         for (int block = 0; block < tape_blocks_count_; block++)
+         {
+            const char* text = tape->GetTextBlock(block);
+            tape_blocks_.emplace_back(text != nullptr ? text : std::string(Tr("Block")) + " " + std::to_string(block), tape->GetBlockPosition(block));
+         }
+      }
+      ImGui::SeparatorText(Tr("Blocks"));
+      if (tape_blocks_.empty())
+      {
+         ImGui::TextDisabled("%s", Tr("No block"));
+      }
+      else if (ImGui::BeginChild("##blocks", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+      {
+         // The block under the head : the last one that starts before the counter
+         int current = -1;
+         for (int block = 0; block < static_cast<int>(tape_blocks_.size()); block++)
+         {
+            if (tape_blocks_[block].second <= static_cast<int>(counter)) current = block;
+         }
+         for (int block = 0; block < static_cast<int>(tape_blocks_.size()); block++)
+         {
+            const int position = tape_blocks_[block].second;
+            char label[320];
+            std::snprintf(label, sizeof(label), "%02d:%02d   %s##block%d", position / 60, position % 60, tape_blocks_[block].first.c_str(), block);
+            if (ImGui::Selectable(label, block == current))
+            {
+               const Emulation::CommandLock lock(emulation_);
+               tape->SetTapePosition(position);
+            }
+         }
+      }
+      if (!tape_blocks_.empty()) ImGui::EndChild();
+   }
+   ImGui::End();
 }

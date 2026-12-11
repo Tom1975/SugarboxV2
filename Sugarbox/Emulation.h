@@ -167,6 +167,9 @@ public :
 
    //Auto type
    void AutoType(const char* clipboard);
+   // The next disk inserted in a drive runs this file (RUN"name), in place of the file the autoload would choose
+   // (even with the autoload off). Set before the disk is inserted : the insertion can be delayed.
+   void SetNextRun(const std::string& name);
 
    EmulatorEngine* GetEngine() 
    {
@@ -222,6 +225,7 @@ protected:
 
    // Autorun
    bool autorun_;
+   std::string next_run_;
 
    // Emulation control
    std::atomic<bool> pause_;
