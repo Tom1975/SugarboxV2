@@ -45,8 +45,8 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 ### Tape
 
-- [ ] WAV files that no longer load since the TCN filter: `SpeedlockV1_10thFrame_wav`, `SpecVar_Gryzor_wav`,
-  `SpeedlockV2ChaineType1_CombatSchool_wav`.
+- [ ] WAV input stage: the input level of the analogue WAV files (1 V peak, PROVISIONAL); the 464 input chain (the
+  real PPI signal looks like a 700-1500 Hz high-pass, not the 6128 stage). *(measurement)*
 - [ ] Unsupported protections: Ariolasoft, Digital Integration, The Red Arrow (custom musical), Lenslok (Tomahawk).
 
 ### Disk
@@ -109,6 +109,11 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 - [ ] Sound: broken reset / looping sound fix to confirm on a real setup.
 - [ ] Implement a libretro interface so that CPCCore can be added as a libretro core (RetroArch and other
   frontends): video, audio, input, media loading, saved states.
+
+- [ ] Speed of the core (tests): exact optimisations only, checked by the `PerfBench` fingerprints. Left: the monitor
+  pixel loop during C-HSYNC, the main loop (indirect Z80 call), the CRTC, the Plus video path.
+- [ ] Display shaders the user can choose and tune (CRT, scanlines...).
+- [ ] New user interface in SDL / Dear ImGui: pleasant, intuitive, fast.
 
 ## 4. Debugger and UI
 
