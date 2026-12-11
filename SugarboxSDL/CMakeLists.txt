@@ -39,6 +39,16 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
 
+# Font of the interface : Roboto Medium (Apache License 2.0), from the fonts of Dear ImGui, built into the binary
+set(UI_FONT ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf)
+set(UI_FONT_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/UiFont.h)
+add_custom_command(
+   OUTPUT ${UI_FONT_HEADER}
+   COMMAND ${CMAKE_COMMAND} -DINPUT=${UI_FONT} -DOUTPUT=${UI_FONT_HEADER} -DNAME=kUiFont -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+   DEPENDS ${UI_FONT} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+   COMMENT "Font of the interface"
+)
+
 # Frontend sources shared with the Qt application : no Qt in them
 set(SHARED_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../Sugarbox)
 set(SHARED_SRCS
@@ -66,12 +76,18 @@ set(SRCS
    GamepadInput.h
    KeyboardMap.cpp
    KeyboardMap.h
+   CrtRenderer.cpp
+   CrtRenderer.h
    SDLDisplay.cpp
    SDLDisplay.h
    SDLSound.cpp
    SDLSound.h
    SettingsDialog.cpp
    SettingsDialog.h
+   ShaderSettings.h
+   UiStyle.cpp
+   UiStyle.h
+   ${UI_FONT_HEADER}
    UserInterface.cpp
    UserInterface.h
 )
@@ -83,6 +99,7 @@ source_group("Shared" FILES ${SHARED_SRCS})
 
 target_include_directories(SugarboxSDL PRIVATE
    ${CMAKE_CURRENT_SOURCE_DIR}
+   ${CMAKE_CURRENT_BINARY_DIR}/generated
    ${SHARED_DIR}
    ${SHARED_DIR}/../json/single_include/nlohmann
 )

@@ -73,8 +73,9 @@ public:
    // Files chosen in the dialogs since the last call
    void HandleDialogResults();
 
-   // Screenshot in the pictures folder (Pictures/Sugarbox), named after the date
-   void QuickScreenshot();
+   // Screenshot in the pictures folder (Pictures/Sugarbox), named after the date. shown : as the display shaders
+   // draw it, at the size shown (else the picture of the CPC, 768 x 544)
+   void QuickScreenshot(bool shown = false);
 
    // The media in the drive / the tape player is about to be replaced : false to keep it
    bool ConfirmDiskChange(int drive);
@@ -118,11 +119,15 @@ protected:
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResult(const DialogResult& result);
    bool Confirm(const char* message);
-   void Screenshot(const std::string& path);
+   void Screenshot(const std::string& path, bool shown = false);
    // Shown for a few seconds in the status bar
    void ShowMessage(const std::string& message);
 
    void DrawMenuBar();
+   void DrawToolbar();
+   // Notifications (ShowMessage)
+   void DrawToasts();
+   void RestoreSpeed();
    void DrawDiskMenu(int drive);
    void DrawStatusBar(const Statistics& statistics);
    // Light pen or light gun plugged : a crosshair instead of the pointer over the CPC screen (a dot while pressed)
@@ -141,8 +146,12 @@ protected:
    int top_margin_ = 0;
    int bottom_margin_ = 0;
    bool popup_open_ = false;
-   std::string message_;
-   Uint64 message_end_ = 0;
+   struct Toast
+   {
+      std::string text;
+      Uint64 start;
+   };
+   std::vector<Toast> toasts_;
 
    SettingsDialog settings_dialog_;
    DebuggerWindows debugger_;

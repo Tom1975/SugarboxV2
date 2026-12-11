@@ -30,6 +30,8 @@ public:
    virtual void ChangeMachine(const std::string& path) = 0;
    // Gamepads plugged in
    virtual std::vector<std::string> GetGamepadNames() = 0;
+   // The display shaders shown now (the Display tab previews its values ; the settings in use when it closes)
+   virtual void PreviewShader(const ShaderSettings& settings) = 0;
 };
 
 // Settings window : one tab per part. It works on a copy of the preferences : Apply and OK
@@ -51,6 +53,7 @@ public:
 protected:
    void DrawEmulatorTab();
    void DrawDisplayTab();
+   void DrawShaderSettings();
    void DrawInputTab();
    void DrawMachineTab();
    void DrawMachineDetail();

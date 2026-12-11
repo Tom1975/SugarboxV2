@@ -87,6 +87,7 @@ namespace
       bool IsCurrentMachine(const MachineSettings& machine) override;
       void ChangeMachine(const std::string& path) override;
       std::vector<std::string> GetGamepadNames() override { return gamepads_.GetNames(); }
+      void PreviewShader(const ShaderSettings& settings) override { display_.SetShader(settings); }
 
    protected:
       bool ParseCommandLine(int argc, char* argv[]);
@@ -154,7 +155,7 @@ namespace
          "  media                 Disk, tape, snapshot... to load\n"
          "Options can be written --option value or --option=value.\n"
          "Alt+Enter : full screen (the menu comes with the mouse at the top of the screen)\n"
-         "F12 : screenshot (in Pictures/Sugarbox)";
+         "F12 : screenshot (in Pictures/Sugarbox), Shift+F12 : as shown, with the display effects";
 
       for (int i = 1; i < argc; i++)
       {
@@ -424,7 +425,7 @@ namespace
          // F12 is not a key of the CPC keyboard maps
          if (event.key.scancode == SDL_SCANCODE_F12)
          {
-            if (!event.key.repeat) ui_.QuickScreenshot();
+            if (!event.key.repeat) ui_.QuickScreenshot((event.key.mod & SDL_KMOD_SHIFT) != 0);
             break;
          }
          if (!event.key.repeat && ui_.CaptureKey(event.key.scancode)) break;
@@ -683,7 +684,7 @@ namespace
    {
       display_.SetScaling(static_cast<SDLDisplay::Scaling>(settings_.scaling));
       display_.SetSmooth(settings_.smooth);
-      display_.SetScanlines(settings_.scanlines, settings_.scanline_brightness);
+      display_.SetShader(settings_.shader);
       gamepads_.Configure(settings_);
       sound_.SetVolume(settings_.volume);
       sound_.Mute(settings_.mute);

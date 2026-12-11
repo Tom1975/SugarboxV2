@@ -11,6 +11,7 @@
 #include "Emulation.h"
 #include "ImageWriter.h"
 #include "SDLSound.h"
+#include "UiStyle.h"
 
 namespace
 {
@@ -71,13 +72,8 @@ bool UserInterface::Init(SDL_Window* window, SDLDisplay* display, Emulation* emu
    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_ViewportsEnable;
    io.ConfigDpiScaleFonts = true;
    io.ConfigDpiScaleViewports = true;
-   ImGui::StyleColorsDark();
-   ImGuiStyle& style = ImGui::GetStyle();
-   style.ScaleAllSizes(scale);
-   style.FontScaleDpi = scale;
-   // System windows look like the others
-   style.WindowRounding = 0.0f;
-   style.Colors[ImGuiCol_WindowBg].w = 1.0f;
+   // Font, colours (system windows look like the others)
+   UiStyle::Apply(scale);
 
    if (!ImGui_ImplSDL3_InitForSDLGPU(window))
    {
@@ -225,6 +221,7 @@ void UserInterface::BuildFrame(const Statistics& statistics)
    if (show_bars)
    {
       DrawMenuBar();
+      if (host_->GetSettings().show_toolbar) DrawToolbar();
       if (host_->GetSettings().show_status_bar) DrawStatusBar(statistics);
       if (full_screen)
       {
@@ -238,6 +235,7 @@ void UserInterface::BuildFrame(const Statistics& statistics)
       debugger_.OpenDebugger();
    }
    DrawLightPenPointer();
+   DrawToasts();
    debugger_.Draw();
    peripherals_.Draw();
    settings_dialog_.Draw();
@@ -458,8 +456,12 @@ void UserInterface::DrawMenuBar()
    if (ImGui::BeginMenu("Display"))
    {
       if (ImGui::MenuItem("Full screen", "Alt+Enter", host_->IsFullScreen())) host_->ToggleFullScreen();
+      AppSettings& bars = host_->GetSettings();
+      ImGui::MenuItem("Toolbar", nullptr, &bars.show_toolbar);
+      ImGui::MenuItem("Status bar", nullptr, &bars.show_status_bar);
       ImGui::Separator();
       if (ImGui::MenuItem("Screenshot", "F12")) QuickScreenshot();
+      if (ImGui::MenuItem("Screenshot as shown (display effects)", "Shift+F12")) QuickScreenshot(true);
       if (ImGui::MenuItem("Save screenshot as...")) OpenDialog(DLG_SAVE_SCREENSHOT);
       ImGui::EndMenu();
    }
@@ -574,18 +576,6 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
          ImGui::TextDisabled("Muted");
       }
 
-      if (!message_.empty())
-      {
-         if (SDL_GetTicks() < message_end_)
-         {
-            ImGui::SameLine(0.0f, ImGui::GetFontSize());
-            ImGui::TextUnformatted(message_.c_str());
-         }
-         else
-         {
-            message_.clear();
-         }
-      }
    }
    ImGui::End();
    ImGui::PopStyleColor();
@@ -806,15 +796,174 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
 void UserInterface::ShowMessage(const std::string& message)
 {
-   message_ = message;
-   message_end_ = SDL_GetTicks() + 4000;
+   // At most 4 notifications : the oldest goes
+   if (toasts_.size() >= 4) toasts_.erase(toasts_.begin());
+   toasts_.push_back({ message, SDL_GetTicks() });
 }
 
-void UserInterface::Screenshot(const std::string& path)
+// Notifications : at the bottom right of the emulated screen, the newest at the bottom, fading out
+void UserInterface::DrawToasts()
+{
+   const Uint64 now = SDL_GetTicks();
+   const Uint64 kShown = 4000, kFade = 600;
+   toasts_.erase(std::remove_if(toasts_.begin(), toasts_.end(), [&](const Toast& toast) { return now - toast.start >= kShown; }), toasts_.end());
+   if (toasts_.empty()) return;
+
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   const float scale = ImGui::GetIO().DisplayFramebufferScale.y > 0.0f ? ImGui::GetIO().DisplayFramebufferScale.y : 1.0f;
+   const float margin = ImGui::GetFontSize();
+   float y = viewport->Pos.y + viewport->Size.y - bottom_margin_ / scale - margin;
+   for (size_t i = toasts_.size(); i-- > 0;)
+   {
+      const Toast& toast = toasts_[i];
+      const Uint64 age = now - toast.start;
+      const float alpha = age > kShown - kFade ? static_cast<float>(kShown - age) / kFade : 1.0f;
+      ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + viewport->Size.x - margin, y), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+      ImGui::SetNextWindowBgAlpha(0.9f * alpha);
+      ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ImGui::GetStyle().FrameRounding * 1.5f);
+      char name[32];
+      std::snprintf(name, sizeof(name), "##toast%zu", i);
+      const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings
+         | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoDocking;
+      ImGui::SetNextWindowViewport(viewport->ID);
+      if (ImGui::Begin(name, nullptr, flags))
+      {
+         const ImVec2 at = ImGui::GetCursorScreenPos();
+         const float bar = ImGui::GetTextLineHeight();
+         ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + 3.0f, at.y + bar), UiStyle::Accent(alpha));
+         ImGui::Indent(8.0f);
+         ImGui::TextUnformatted(toast.text.c_str());
+         ImGui::Unindent(8.0f);
+         y -= ImGui::GetWindowHeight() + margin * 0.4f;
+      }
+      ImGui::End();
+      ImGui::PopStyleVar(2);
+   }
+}
+
+// Toolbar under the menu bar : the actions used most, as icons
+void UserInterface::DrawToolbar()
+{
+   const ImGuiViewport* viewport = ImGui::GetMainViewport();
+   const ImGuiStyle& style = ImGui::GetStyle();
+   const float top = top_margin_ / (ImGui::GetIO().DisplayFramebufferScale.y > 0.0f ? ImGui::GetIO().DisplayFramebufferScale.y : 1.0f);
+   const float height = ImGui::GetFrameHeight() + style.FramePadding.y * 2.0f;
+   ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + top));
+   ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, height));
+   ImGui::SetNextWindowViewport(viewport->ID);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(style.WindowPadding.x, style.FramePadding.y));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x * 0.5f, style.ItemSpacing.y));
+   ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+      | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking;
+   if (ImGui::Begin("##toolbar", nullptr, flags))
+   {
+      top_margin_ += static_cast<int>(height * ImGui::GetIO().DisplayFramebufferScale.y);
+      EmulatorEngine* engine = emulation_->GetEngine();
+      using UiStyle::Icon;
+      auto same_line = []() { ImGui::SameLine(); };
+
+      if (UiStyle::IconButton("##open", Icon::Open, "Open media (disk, tape, snapshot, cartridge...)")) OpenDialog(DLG_OPEN_MEDIA);
+      same_line();
+      UiStyle::ToolbarSeparator();
+      same_line();
+      if (UiStyle::IconButton("##power", Icon::Power, "Power off and on")) emulation_->HardReset();
+      same_line();
+      const bool running = emulation_->EmulationRun();
+      if (UiStyle::IconButton("##pause", running ? Icon::Pause : Icon::Play, running ? "Pause" : "Run", true, !running)) emulation_->Pause();
+      same_line();
+      const bool turbo = IsSpeed(SPEED_FULL, 0);
+      if (UiStyle::IconButton("##turbo", Icon::Turbo, turbo ? "Back to the normal speed" : "Maximum speed", true, turbo))
+      {
+         if (turbo) RestoreSpeed();
+         else SetSpeed(SPEED_FULL, 0);
+      }
+      same_line();
+      UiStyle::ToolbarSeparator();
+      same_line();
+
+      const bool fdc_present = engine->GetSettings() == nullptr || engine->GetSettings()->FDCPlugged();
+      for (int drive = 0; drive < 2; drive++)
+      {
+         std::string tooltip = std::string("Drive ") + static_cast<char>('A' + drive) + " : ";
+         const char* path = emulation_->IsDiskPresent(drive) ? engine->GetFDC()->GetDiskPath(drive) : nullptr;
+         tooltip += (path != nullptr && path[0] != 0) ? std::filesystem::u8path(path).filename().u8string() : std::string("no disk");
+         tooltip += "\nClick : insert a disk";
+         if (UiStyle::IconButton(drive == 0 ? "##diska" : "##diskb", Icon::Disk, tooltip.c_str(), fdc_present, path != nullptr && path[0] != 0,
+            drive == 0 ? "A" : "B"))
+         {
+            OpenDialog(DLG_INSERT_DISK, drive);
+         }
+         same_line();
+      }
+      const bool tape = engine->GetTape()->IsTapeInserted();
+      if (UiStyle::IconButton("##tape", Icon::Tape, "Insert a tape", true, tape)) OpenDialog(DLG_INSERT_TAPE);
+      same_line();
+      const bool playing = engine->GetTape()->IsPlayOn();
+      if (UiStyle::IconButton("##tapeplay", playing ? Icon::Stop : Icon::Play, playing ? "Stop the tape" : "Play the tape", tape))
+      {
+         if (playing) emulation_->TapeStop();
+         else emulation_->TapePlay();
+      }
+      same_line();
+      UiStyle::ToolbarSeparator();
+      same_line();
+
+      const bool quick_available = engine->IsQuickSnapAvailable();
+      if (UiStyle::IconButton("##quicksave", Icon::QuickSave, "Quick save (snapshot)", quick_available)) emulation_->QuickSavesnapshot();
+      same_line();
+      if (UiStyle::IconButton("##quickload", Icon::QuickLoad, "Quick load (snapshot)", quick_available)) emulation_->QuickLoadsnapshot();
+      same_line();
+      if (UiStyle::IconButton("##screenshot", Icon::Camera, "Screenshot (F12)\nShift+click : as shown, with the display effects"))
+      {
+         QuickScreenshot(ImGui::GetIO().KeyShift);
+      }
+      same_line();
+
+      // On the right : sound, full screen, debugger, settings
+      const float buttons = 4.0f;
+      const float right = ImGui::GetWindowContentRegionMax().x - buttons * ImGui::GetFrameHeight() - (buttons - 1.0f) * ImGui::GetStyle().ItemSpacing.x;
+      if (right > ImGui::GetCursorPosX()) ImGui::SetCursorPosX(right);
+      const bool muted = sound_->IsMuted();
+      if (UiStyle::IconButton("##mute", muted ? Icon::Mute : Icon::Sound, muted ? "Sound on" : "Mute", true, muted))
+      {
+         sound_->Mute(!muted);
+         host_->GetSettings().mute = !muted;
+      }
+      same_line();
+      if (UiStyle::IconButton("##fullscreen", Icon::FullScreen, "Full screen (Alt+Enter)", true, host_->IsFullScreen())) host_->ToggleFullScreen();
+      same_line();
+      if (UiStyle::IconButton("##debugger", Icon::Debug, "Debugger")) open_debugger_ = true;
+      same_line();
+      if (UiStyle::IconButton("##settings", Icon::Settings, "Settings")) settings_dialog_.Open();
+   }
+   ImGui::End();
+   ImGui::PopStyleColor();
+   ImGui::PopStyleVar(4);
+}
+
+// The speed of the settings (after the maximum speed of the toolbar)
+void UserInterface::RestoreSpeed()
+{
+   const AppSettings& settings = host_->GetSettings();
+   switch (settings.limit_speed)
+   {
+   case 'V': SetSpeed(SPEED_VSYNC, 0); break;
+   case 'S': SetSpeed(SPEED_SOUND, 0); break;
+   case 'C': SetSpeed(SPEED_CUSTOM, settings.speed); break;
+   default: SetSpeed(SPEED_GSYNC, 0); break;
+   }
+}
+
+void UserInterface::Screenshot(const std::string& path, bool shown)
 {
    std::vector<unsigned char> rgba;
    int width = 0, height = 0;
-   if (display_->CaptureFrameRGBA(rgba, width, height) && ImageWriter::SavePng(path.c_str(), rgba.data(), width, height))
+   const bool captured = shown ? display_->CaptureShownRGBA(rgba, width, height) : display_->CaptureFrameRGBA(rgba, width, height);
+   if (captured && ImageWriter::SavePng(path.c_str(), rgba.data(), width, height))
    {
       ShowMessage("Screenshot : " + std::filesystem::u8path(path).filename().u8string());
    }
@@ -824,7 +973,7 @@ void UserInterface::Screenshot(const std::string& path)
    }
 }
 
-void UserInterface::QuickScreenshot()
+void UserInterface::QuickScreenshot(bool shown)
 {
    const std::filesystem::path folder = std::filesystem::u8path(host_->GetSettings().GetScreenshotFolder());
    std::error_code error;
@@ -842,5 +991,5 @@ void UserInterface::QuickScreenshot()
    {
       path = folder / (std::string(name) + "_" + std::to_string(index) + ".png");
    }
-   Screenshot(path.u8string());
+   Screenshot(path.u8string(), shown);
 }

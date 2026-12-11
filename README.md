@@ -31,7 +31,7 @@ The binary is named `Sugarbox` in both packages.
 
 ## What's new in 2.2
 
-- **SugarboxV2SDL**: a new SDL3 frontend (settings window, gamepads, scaling and scanlines, debugger windows).
+- **SugarboxV2SDL**: a new SDL3 frontend (settings window, gamepads, scaling, display shaders, debugger windows).
   Each frontend has its own package.
 - **CRTC emulation reworked** for the five types (0 to 4), following the *Amstrad CPC CRTC Compendium* and checked
   against SHAKER screens photographed on real machines.
@@ -159,14 +159,23 @@ Choose the machine in the toolbar list (the configurations are in `CONF/`).
 
 The menus follow the same tasks: **File**, **Control**, **Machine**, **Disk**, **Tape**, **Snapshot**, **Cartridge**,
 **Debug**, **Display** and **Sound**. The preferences are saved in `Sugarbox.ini`.
+A toolbar under the menus gives the actions used most (open, power, pause, maximum speed, drives A and B, tape,
+quick snapshots, screenshot, sound, full screen, debugger, settings); the Display menu hides it, or the status bar.
 
 | Key | Action |
 |-----|--------|
 | Alt+Enter | Full screen |
 | F12 | Screenshot |
+| Shift+F12 | Screenshot as shown, with the display shaders (SDL) |
 | F5, F10, F11, Shift+F11 (debugger) | Run / break, step over, step into, step out |
 
 Extra options: `--speed <gsync|vsync|sound|full|percentage>`, and the media to load (disk, tape, snapshot…).
+
+**Display shaders** (Settings, Display tab): a preset (sharp, scanlines, CTM644 colour monitor, GT65 green monitor)
+and its values, previewed at once: the beam (pixel lines, or a gaussian spot wider when it is brighter), the
+convergence, the mask (aperture grille, shadow mask, slot mask), the curvature, the corners and the vignetting,
+the persistence of the phosphor, a monochrome green screen, the gamma of the tube and of the screen. Vulkan and
+Direct3D 12; the shaders are in `SugarboxSDL/shaders` (HLSL, compiled by `compile_shaders.py`).
 
 ### Command-line options
 
