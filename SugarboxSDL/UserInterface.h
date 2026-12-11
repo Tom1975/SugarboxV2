@@ -73,8 +73,9 @@ public:
    // Files chosen in the dialogs since the last call
    void HandleDialogResults();
 
-   // Screenshot in the pictures folder (Pictures/Sugarbox), named after the date
-   void QuickScreenshot();
+   // Screenshot in the pictures folder (Pictures/Sugarbox), named after the date. shown : as the display shaders
+   // draw it, at the size shown (else the picture of the CPC, 768 x 544)
+   void QuickScreenshot(bool shown = false);
 
    // The media in the drive / the tape player is about to be replaced : false to keep it
    bool ConfirmDiskChange(int drive);
@@ -118,7 +119,7 @@ protected:
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResult(const DialogResult& result);
    bool Confirm(const char* message);
-   void Screenshot(const std::string& path);
+   void Screenshot(const std::string& path, bool shown = false);
    // Shown for a few seconds in the status bar
    void ShowMessage(const std::string& message);
 

@@ -8,7 +8,9 @@
 
 #include <SDL3/SDL.h>
 
+#include "CrtRenderer.h"
 #include "Screen.h"
+#include "ShaderSettings.h"
 
 // Display of the emulated screen with SDL_GPU (Direct3D 12, Vulkan or Metal). On Windows the
 // swapchain is a DXGI flip model one : a variable refresh rate screen (G-Sync, FreeSync) follows
@@ -45,8 +47,8 @@ public:
    enum Scaling { SCALE_FIT, SCALE_INTEGER, SCALE_STRETCH };
    void SetScaling(Scaling scaling) { scaling_ = scaling; }
    void SetSmooth(bool smooth) { smooth_ = smooth; }
-   // One line in two darkened : brightness of these lines, in percent
-   void SetScanlines(bool on, int brightness);
+   // Display shaders (CrtRenderer)
+   void SetShader(const ShaderSettings& settings) { shader_ = settings; }
    // Presents the last frame handed over (again, if there is no new one), and the overlay over it
    void Render(IDisplayOverlay* overlay = nullptr);
    // Frames handed over by the emulation / presented, since the last call
@@ -90,6 +92,8 @@ public:
    int GetDnDPart() override { return 0; }
    void SetFrameCallback(std::function<void()> callback) override { frame_callback_ = std::move(callback); }
    bool CaptureFrameRGBA(std::vector<unsigned char>& rgba, int& width, int& height) override;
+   // The last frame as the display shaders draw it, at the size shown (main thread). False without shaders.
+   bool CaptureShownRGBA(std::vector<unsigned char>& rgba, int& width, int& height);
 
    // Point of the main window (SDL window coordinates) -> point of the emulated monitor (beam x, line), as the
    // last frame was shown. False outside the CPC screen.
@@ -97,7 +101,7 @@ public:
 
 protected:
    // The emulated monitor draws lines of 1024 pixels : the visible part is cropped from them, as
-   // the Qt display does, and each line is shown twice (272 lines -> 544 pixels high)
+   // the Qt display does. The picture is 272 lines shown 544 pixels high : the shaders draw the lines.
    static const int kBufferWidth = 1024;
    static const int kBufferHeight = 1024;
    static const int kOriginX = 145;
@@ -134,10 +138,8 @@ protected:
    int margin_bottom_ = 0;
    Scaling scaling_ = SCALE_FIT;
    bool smooth_ = false;
-   bool scanlines_ = false;
-   int scanline_brightness_ = 60;
-   // The texture is uploaded again from the frame shown (scanlines changed while paused)
-   bool upload_again_ = false;
+   ShaderSettings shader_;
+   CrtRenderer crt_;
    // Where the last frame was drawn in the window (pixels of the swapchain), and the swapchain width
    float shown_x_ = 0.0f;
    float shown_y_ = 0.0f;

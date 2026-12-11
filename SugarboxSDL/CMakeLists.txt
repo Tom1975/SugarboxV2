@@ -66,12 +66,15 @@ set(SRCS
    GamepadInput.h
    KeyboardMap.cpp
    KeyboardMap.h
+   CrtRenderer.cpp
+   CrtRenderer.h
    SDLDisplay.cpp
    SDLDisplay.h
    SDLSound.cpp
    SDLSound.h
    SettingsDialog.cpp
    SettingsDialog.h
+   ShaderSettings.h
    UserInterface.cpp
    UserInterface.h
 )

@@ -1,5 +1,9 @@
 Sugarbox changelog
 ------------------
+Next -
+   * SDL frontend : display shaders (CRT monitor, scanlines, mask, curvature, phosphor persistence), presets and live preview
+   * SDL frontend : screenshot as shown, with the display shaders (Shift+F12)
+
 v2.2.0 -
    * Add a SDL3 frontend (Windows, Linux). One package per frontend : SugarboxV2Qt and SugarboxV2SDL
    * CRTC emulation reworked for the types 0 to 4 (CRTC Compendium, SHAKER, measures on real machines)

@@ -4,6 +4,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "ShaderSettings.h"
+
 // Preferences of the SDL frontend, in Sugarbox.ini :
 // - [Current] : the keys the core reads at startup (machine, disks), shared with the Qt
 //   application
@@ -32,9 +34,8 @@ public:
    enum Scaling { SCALE_FIT, SCALE_INTEGER, SCALE_STRETCH };
    Scaling scaling = SCALE_FIT;
    bool smooth = false;
-   bool scanlines = false;
-   // Brightness of the darkened lines, in percent
-   int scanline_brightness = 60;
+   // Display shaders (the Scanlines keys of the former versions are read once, if there is no shader key)
+   ShaderSettings shader;
    bool start_full_screen = false;
    bool show_status_bar = true;
    // Window at exit (-1 : not known yet)

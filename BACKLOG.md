@@ -112,7 +112,9 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 - [ ] Speed of the core (tests): exact optimisations only, checked by the `PerfBench` fingerprints. Left: the monitor
   pixel loop during C-HSYNC, the main loop (indirect Z80 call), the CRTC, the Plus video path.
-- [ ] Display shaders the user can choose and tune (CRT, scanlines...).
+- [x] Display shaders the user can choose and tune (CRT, scanlines...): built-in shaders and presets (SDL).
+- [ ] Display shaders written by the user (libretro .slang presets?): needs a shader compiler at run time
+  (SDL_shadercross).
 - [ ] New user interface in SDL / Dear ImGui: pleasant, intuitive, fast.
 
 ## 4. Debugger and UI

@@ -460,6 +460,7 @@ void UserInterface::DrawMenuBar()
       if (ImGui::MenuItem("Full screen", "Alt+Enter", host_->IsFullScreen())) host_->ToggleFullScreen();
       ImGui::Separator();
       if (ImGui::MenuItem("Screenshot", "F12")) QuickScreenshot();
+      if (ImGui::MenuItem("Screenshot as shown (display effects)", "Shift+F12")) QuickScreenshot(true);
       if (ImGui::MenuItem("Save screenshot as...")) OpenDialog(DLG_SAVE_SCREENSHOT);
       ImGui::EndMenu();
    }
@@ -810,11 +811,12 @@ void UserInterface::ShowMessage(const std::string& message)
    message_end_ = SDL_GetTicks() + 4000;
 }
 
-void UserInterface::Screenshot(const std::string& path)
+void UserInterface::Screenshot(const std::string& path, bool shown)
 {
    std::vector<unsigned char> rgba;
    int width = 0, height = 0;
-   if (display_->CaptureFrameRGBA(rgba, width, height) && ImageWriter::SavePng(path.c_str(), rgba.data(), width, height))
+   const bool captured = shown ? display_->CaptureShownRGBA(rgba, width, height) : display_->CaptureFrameRGBA(rgba, width, height);
+   if (captured && ImageWriter::SavePng(path.c_str(), rgba.data(), width, height))
    {
       ShowMessage("Screenshot : " + std::filesystem::u8path(path).filename().u8string());
    }
@@ -824,7 +826,7 @@ void UserInterface::Screenshot(const std::string& path)
    }
 }
 
-void UserInterface::QuickScreenshot()
+void UserInterface::QuickScreenshot(bool shown)
 {
    const std::filesystem::path folder = std::filesystem::u8path(host_->GetSettings().GetScreenshotFolder());
    std::error_code error;
@@ -842,5 +844,5 @@ void UserInterface::QuickScreenshot()
    {
       path = folder / (std::string(name) + "_" + std::to_string(index) + ".png");
    }
-   Screenshot(path.u8string());
+   Screenshot(path.u8string(), shown);
 }
