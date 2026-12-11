@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QTimer>
 
 /////////////////////////////////////
@@ -13,7 +14,7 @@
 SugarboxApp::SugarboxApp(QWidget *parent) : QMainWindow(parent), old_speed_(0), counter_(0),
 save_disk_extension_(""), keyboard_handler_(nullptr), language_(), functions_list_(&language_),
 dlg_settings_(&config_manager_, this), status_sound_(&sound_mixer_, &language_, this), debugger_link_(nullptr), debug_(this),
-memory_{ MemoryDialog(this), MemoryDialog(this), MemoryDialog(this), MemoryDialog(this) }, crtc_debug_(this), 
+memory_{ MemoryDialog(this), MemoryDialog(this), MemoryDialog(this), MemoryDialog(this) }, crtc_debug_(this), peripherals_(this), 
 status_speed_("0", this), status_tape_(this), status_disk_(this)
 {
    installEventFilter(this);
@@ -33,6 +34,9 @@ status_speed_("0", this), status_tape_(this), status_disk_(this)
    menuBar()->setFocusPolicy(Qt::ClickFocus); 
    
    setCentralWidget(&display_);
+   display_.installEventFilter(this);
+   // The light pen follows the pointer without a button held
+   display_.setMouseTracking(true);
 
    clear();
 
@@ -241,6 +245,7 @@ int SugarboxApp::RunApp(SugarboxInitialisation& init)
    debug_.SetFlagHandler(&flag_handler_);
 
    crtc_debug_.SetEmulator (emulation_, &language_);
+   peripherals_.SetEmulator(emulation_);
 
    for (auto& m : memory_)
    {
@@ -309,8 +314,186 @@ int SugarboxApp::RunApp(SugarboxInitialisation& init)
    return 0;
 }
 
+IHostMouse* SugarboxApp::PluggedMouse()
+{
+   if (emulation_ == nullptr || emulation_->GetEngine() == nullptr) return nullptr;
+   return emulation_->GetEngine()->GetMotherboard()->PluggedMouse();
+}
+
+void SugarboxApp::ReleaseMouse()
+{
+   if (!mouse_captured_) return;
+   mouse_captured_ = false;
+   display_.releaseMouse();
+   display_.unsetCursor();
+   mouse_buttons_ = 0;
+   if (IHostMouse* mouse = PluggedMouse()) mouse->HostButtons(0);
+}
+
+bool SugarboxApp::eventFilter(QObject* watched, QEvent* event)
+{
+   if (watched != &display_) return QMainWindow::eventFilter(watched, event);
+
+   // Light pen and light guns : a crosshair over the CPC screen. The left button presses the pen against the screen
+   // (it only sees the light then, hold to draw) ; for a gun, it is the trigger and the gun always looks at the
+   // screen. The display shows the part 145, 25, 768 x 272 of the monitor lines over the whole widget (CDisplay).
+   if (emulation_ != nullptr && emulation_->GetEngine() != nullptr)
+   {
+      Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+      const std::vector<ILightSensor*> sensors = board->PluggedLightSensors();
+      const bool plugged = !sensors.empty();
+      if (plugged != (display_.cursor().shape() == Qt::CrossCursor))
+      {
+         if (plugged) display_.setCursor(Qt::CrossCursor);
+         else display_.unsetCursor();
+      }
+      if (plugged)
+      {
+         auto aim = [this, &sensors](QEvent* e)
+         {
+            const QPointF position = static_cast<QMouseEvent*>(e)->position();
+            const double u = position.x() / display_.width();
+            const double v = position.y() / display_.height();
+            const bool on_screen = u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0;
+            for (ILightSensor* sensor : sensors)
+            {
+               if (sensor->SensesWhenPressed() && !pen_pressed_) continue;
+               if (on_screen) sensor->HostAim(145 + static_cast<int>(u * 768), 25 + static_cast<int>(v * 272));
+               else sensor->HostAway();
+            }
+         };
+         switch (event->type())
+         {
+         case QEvent::MouseButtonPress:
+            if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+            {
+               pen_pressed_ = true;
+               aim(event);
+               for (ILightSensor* sensor : sensors) sensor->HostTrigger(true);
+               return true;
+            }
+            break;
+         case QEvent::MouseButtonRelease:
+            if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton)
+            {
+               pen_pressed_ = false;
+               for (ILightSensor* sensor : sensors)
+               {
+                  sensor->HostTrigger(false);
+                  if (sensor->SensesWhenPressed()) sensor->HostAway();
+               }
+               return true;
+            }
+            break;
+         case QEvent::MouseMove:
+            aim(event);
+            break;
+         case QEvent::Leave:
+         case QEvent::FocusOut:
+            pen_pressed_ = false;
+            for (ILightSensor* sensor : sensors)
+            {
+               sensor->HostTrigger(false);
+               sensor->HostAway();
+            }
+            break;
+         default:
+            break;
+         }
+         // The clicks are for the light devices : the AMX Mouse is not captured meanwhile
+         return QMainWindow::eventFilter(watched, event);
+      }
+      pen_pressed_ = false;
+   }
+
+   IHostMouse* mouse = PluggedMouse();
+   if (mouse == nullptr)
+   {
+      ReleaseMouse();
+      return QMainWindow::eventFilter(watched, event);
+   }
+
+   switch (event->type())
+   {
+   case QEvent::MouseButtonPress:
+   case QEvent::MouseButtonRelease:
+   {
+      QMouseEvent* mouse_event = static_cast<QMouseEvent*>(event);
+      if (!mouse_captured_)
+      {
+         // A click on the CPC screen hands the mouse over to the AMX Mouse
+         if (event->type() == QEvent::MouseButtonPress && mouse_event->button() == Qt::LeftButton)
+         {
+            mouse_captured_ = true;
+            mouse_rest_x_ = mouse_rest_y_ = 0.0f;
+            wheel_rest_ = 0;
+            mouse_center_ = display_.mapToGlobal(display_.rect().center());
+            QCursor::setPos(mouse_center_);
+            display_.setCursor(Qt::BlankCursor);
+            display_.setMouseTracking(true);
+            display_.grabMouse();
+            statusBar()->showMessage(QString(mouse->MouseName()) + " : the mouse goes to the CPC (Ctrl+Alt to release it)",
+                                     4000);
+         }
+         return true;
+      }
+      unsigned char bit = 0;
+      if (mouse_event->button() == Qt::LeftButton) bit = IHostMouse::kLeftButton;
+      else if (mouse_event->button() == Qt::RightButton) bit = IHostMouse::kRightButton;
+      else if (mouse_event->button() == Qt::MiddleButton) bit = IHostMouse::kMiddleButton;
+      if (event->type() == QEvent::MouseButtonPress) mouse_buttons_ |= bit;
+      else mouse_buttons_ &= static_cast<unsigned char>(~bit);
+      mouse->HostButtons(mouse_buttons_);
+      return true;
+   }
+
+   case QEvent::MouseMove:
+   {
+      if (!mouse_captured_) break;
+      // The cursor is brought back to the centre : its distance from it is the movement. Two pixels a step.
+      const QPoint position = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
+      const QPoint delta = position - mouse_center_;
+      if (delta.isNull()) return true;
+      constexpr float kPixelsPerStep = 2.0f;
+      mouse_rest_x_ += delta.x() / kPixelsPerStep;
+      mouse_rest_y_ += delta.y() / kPixelsPerStep;
+      const int dx = static_cast<int>(mouse_rest_x_);
+      const int dy = static_cast<int>(mouse_rest_y_);
+      mouse_rest_x_ -= dx;
+      mouse_rest_y_ -= dy;
+      if (dx != 0 || dy != 0) mouse->HostMove(dx, dy);
+      QCursor::setPos(mouse_center_);
+      return true;
+   }
+
+   case QEvent::Wheel:
+   {
+      if (!mouse_captured_) break;
+      // A notch is 120 eighths of a degree ; fine wheels send less
+      wheel_rest_ += static_cast<QWheelEvent*>(event)->angleDelta().y();
+      const int notches = wheel_rest_ / 120;
+      wheel_rest_ -= notches * 120;
+      if (notches != 0) mouse->HostWheel(notches);
+      return true;
+   }
+
+   case QEvent::FocusOut:
+      ReleaseMouse();
+      break;
+
+   default:
+      break;
+   }
+   return QMainWindow::eventFilter(watched, event);
+}
+
 void SugarboxApp::keyPressEvent(QKeyEvent * event_keyboard)
 {
+   if (mouse_captured_ && (event_keyboard->modifiers() & Qt::ControlModifier) && (event_keyboard->modifiers() & Qt::AltModifier))
+   {
+      ReleaseMouse();
+      statusBar()->showMessage("Mouse released", 2000);
+   }
    // Convert this key to new config file !
    keyboard_handler_->SendScanCode(event_keyboard->nativeScanCode(), true);
    event_keyboard->ignore();
@@ -597,6 +780,18 @@ void SugarboxApp::OpenCrtc()
    crtc_debug_.show();
 }
 
+void SugarboxApp::OpenPeripherals()
+{
+   peripherals_.show();
+   peripherals_.raise();
+}
+
+bool SugarboxApp::MultifacePlugged()
+{
+   Motherboard* board = emulation_->GetEngine()->GetMotherboard();
+   return board->GetExpansionPort()->IsPlugged(board->GetMultiface());
+}
+
 void SugarboxApp::InitFileDialogs()
 {
    std::vector<FormatType*> format_list = disk_builder_.GetFormatsList(DiskBuilder::WRITE);
@@ -875,6 +1070,8 @@ void SugarboxApp::InitAllActions()
    AddAction(IFunctionInterface::FN_DEBUG_MEMORY_3, std::bind(&SugarboxApp::OpenMemory, this, 3), "L_DEBUG_OPEN_MEMORY_3");
    AddAction(IFunctionInterface::FN_DEBUG_MEMORY_4, std::bind(&SugarboxApp::OpenMemory, this, 4), "L_DEBUG_OPEN_MEMORY_4");
    AddAction(IFunctionInterface::FN_DEBUG_CRTC, std::bind(&SugarboxApp::OpenCrtc, this), "L_DEBUG_OPEN_CRTC");
+   AddAction(IFunctionInterface::FN_PERIPHERALS, std::bind(&SugarboxApp::OpenPeripherals, this), "L_PERIPHERALS_OPEN");
+   AddAction(IFunctionInterface::FN_MULTIFACE_STOP, [this]() { emulation_->GetEngine()->PressDeviceButton("multiface2", "Stop"); }, "L_PERIPHERALS_MULTIFACE_STOP", std::bind(&SugarboxApp::MultifacePlugged, this));
 
    AddAction(IFunctionInterface::FN_DISK_1_SAVE_AS, std::bind(&SugarboxApp::SaveAs, this, 0), "L_FN_DISK_1_SAVE_AS", std::bind(&Emulation::IsDiskPresent, emulation_, 0));
    AddAction(IFunctionInterface::FN_DISK_1_EJECT, std::bind(&SugarboxApp::Eject, this, 0), "L_FN_DISK_1_EJECT", std::bind(&Emulation::IsDiskPresent, emulation_, 0));
@@ -1165,9 +1362,10 @@ void SugarboxApp::closeEvent(QCloseEvent* event)
    // then call parent's procedure
    debug_.close();
    crtc_debug_.close();
+   peripherals_.close();
    for (auto& m : memory_)
    {
       m.close();
    }
    QWidget::closeEvent(event);
-}
+}

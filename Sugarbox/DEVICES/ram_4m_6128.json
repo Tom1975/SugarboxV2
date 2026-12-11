@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "ram_4m_6128",
+  "name": "RAM expansion 4M (6128)",
+  "description": "63 banks of 64 KB, the bank number also taken from A10-A8 (#7Fxx : banks 0-7 ... #78xx : 56-63), the bank 0 left to the 6128",
+  "machines": ["6128", "6128plus"],
+  "type": "ram_expansion",
+  "banks": 63,
+  "first_bank": 1,
+  "bank_scheme": "address"
+}

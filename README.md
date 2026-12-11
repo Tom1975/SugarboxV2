@@ -23,6 +23,7 @@ The binary is named `Sugarbox` in both packages.
 - [Usage](#usage)
 - [Debug server](#debug-server)
 - [VS Code debug extension](#vs-code-debug-extension)
+- [Peripherals](#peripherals)
 - [Accuracy](#accuracy)
 - [Credits](#credits)
 
@@ -30,7 +31,7 @@ The binary is named `Sugarbox` in both packages.
 
 ## What's new in 2.2
 
-- **SugarboxV2SDL**: a new SDL3 frontend (settings window, gamepads, scaling and scanlines, debugger windows).
+- **SugarboxV2SDL**: a new SDL3 frontend (settings window, gamepads, scaling, display shaders, debugger windows).
   Each frontend has its own package.
 - **CRTC emulation reworked** for the five types (0 to 4), following the *Amstrad CPC CRTC Compendium* and checked
   against SHAKER screens photographed on real machines.
@@ -158,14 +159,27 @@ Choose the machine in the toolbar list (the configurations are in `CONF/`).
 
 The menus follow the same tasks: **File**, **Control**, **Machine**, **Disk**, **Tape**, **Snapshot**, **Cartridge**,
 **Debug**, **Display** and **Sound**. The preferences are saved in `Sugarbox.ini`.
+A toolbar under the menus gives the actions used most (open, power, pause, maximum speed, drives A and B, tape,
+quick snapshots, screenshot, sound, full screen, debugger, settings); the Display menu hides it, or the status bar.
+The media browser (folder button of the toolbar, or File > Media browser) shows the folders and the media recently
+loaded; for a disk it shows its catalogue: a click on a file inserts the disk in drive A and runs the file. A disk
+file dropped on the button of drive A or B of the toolbar goes to that drive (elsewhere on the window: drive A).
+File > Recent media reloads one of the last 12 media.
 
 | Key | Action |
 |-----|--------|
 | Alt+Enter | Full screen |
 | F12 | Screenshot |
+| Shift+F12 | Screenshot as shown, with the display shaders (SDL) |
 | F5, F10, F11, Shift+F11 (debugger) | Run / break, step over, step into, step out |
 
 Extra options: `--speed <gsync|vsync|sound|full|percentage>`, and the media to load (disk, tape, snapshot…).
+
+**Display shaders** (Settings, Display tab): a preset (sharp, scanlines, CTM644 colour monitor, GT65 green monitor)
+and its values, previewed at once: the beam (pixel lines, or a gaussian spot wider when it is brighter), the
+convergence, the mask (aperture grille, shadow mask, slot mask), the curvature, the corners and the vignetting,
+the persistence of the phosphor, a monochrome green screen, the gamma of the tube and of the screen. Vulkan and
+Direct3D 12; the shaders are in `SugarboxSDL/shaders` (HLSL, compiled by `compile_shaders.py`).
 
 ### Command-line options
 
@@ -222,6 +236,58 @@ The [amstrad-cpc-debug](https://github.com/Tom1975/amstrad-cpc-debug) extension 
 Features: source-level Z80 debugging, hardware panels (CRTC/ASIC, Gate Array, PSG, PPI, FDC, Tape), virtual keyboard, hex editor, label and address breakpoints.
 
 See the [extension repository](https://github.com/Tom1975/amstrad-cpc-debug) for installation and usage.
+
+---
+
+## Peripherals
+
+Devices are plugged from **Peripherals** (Qt) or **Machine > Peripherals** (SDL), hot plug included, or through the
+debug server (`listDevices`, `plugDevice`). Each device shows its own settings and buttons. Design notes:
+[docs/PERIPHERALS.md](docs/PERIPHERALS.md).
+
+Status: ✅ emulated · ⚠️ emulated, with limits or with a behaviour not yet confirmed on real hardware · ❌ not emulated.
+The `Pnn` references are the open questions of
+[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md) (section 1 bis).
+
+### Expansion connector
+
+| Device | Status | Limits |
+|--------|--------|--------|
+| Connector (chain of cards, ROMDIS / RAMDIS, /INT, /NMI, /RESET, LPEN, SOUND) | ⚠️ | /WAIT stretches I/O cycles only; /BUSRQ, /RFSH and the /M1 of every instruction not seen by the cards; memory windows of 16 KB (P22) |
+| PlayCity | ⚠️ | Z84C30: the "in service" state of a channel until RETI not modelled (P14) |
+| Multiface II | ⚠️ | RAMDIS on writes, "invisible" mode and decoding not confirmed (P15) |
+| ROM board (16 sockets) and ROM boards from definition files | ⚠️ | Bits of the ROM number decoded not confirmed (P21); one definition per real board still to write |
+| RAM expansions from definition files (dk'tronics style) | ⚠️ | Pages per configuration, c3 on a 464, 4 MB schemes not confirmed (P23); X-Mem, Silicon Disc, Vortex not modelled |
+| Albireo 2.0 (CH376: microSD, USB key, USB mouse) | ⚠️ | Values the WCH data sheets do not give (P24, P26); UART of the 1.x boards not modelled |
+| M4 Board (microSD, ROM slots, DSK as folders, hack menu, WiFi) | ⚠️ | No web interface, network on 127.0.0.1 only, no cartridges or C_NMI; holds /WAIT where the board uses /BUSRQ (P25) |
+| Amstrad SSA-1 / DK'tronics speech synthesiser (SP0256-AL2) | ⚠️ | Needs the SP0256-AL2 ROM (not supplied); the wait before an allophone in standby, the 7-bit output and the board filter not modelled (P27) |
+| HackIt / Le Hackeur | ⚠️ | ROM number decoding and default number not confirmed (P28) |
+| SYMBiFACE II (IDE, DS12885 clock, PS/2 mouse, 512 KB RAM) | ⚠️ | Rewritable ROM not modelled; raw disk images only (no .hdf); clock RAM not kept between sessions; board documentation not read yet (P29) |
+| DK'tronics light pen | ⚠️ | Pen button not modelled; latch timing per CRTC type not confirmed (P19) |
+| Magnum Phaser | ⚠️ | Trigger and sensor combination not confirmed (P20) |
+
+### Printer port
+
+| Device | Status | Limits |
+|--------|--------|--------|
+| Printer port (7 bits, /STROBE, BUSY) | ⚠️ | Latch at reset not confirmed (P16); the 8-bit port of the 6128 Plus not modelled |
+| DMP 2000 (text or PDF output) | ⚠️ | No top needle in graphics (7-bit port); the page in progress is not kept in saved states |
+| Digiblaster (v3) | ⚠️ | Absolute level against the PSG not confirmed (P16); the v1 board (diodes) not modelled |
+
+### Joystick port and AUX socket
+
+| Device | Status | Limits |
+|--------|--------|--------|
+| Joysticks (COM1, COM2), host gamepads | ✅ | |
+| AMX Mouse | ⚠️ | Pulse rate and button bits from MAME, not confirmed (P18) |
+| West Phaser, Gunstick | ⚠️ | Sensor pulse length not confirmed (P20) |
+| Trojan Light Phazer (AUX socket of the Plus) | ⚠️ | AUX pin 2 uncertain (P20) |
+
+### Not emulated
+
+Sound: AmDrum, MIDI interfaces. Storage: USIfAC, Dobbertin HD20, 3.5" drive as drive B. Memory: X-Mem, DK'tronics
+Silicon Disc, Vortex RAM. Input: Kempston mouse, Multiplay, light pen button. Communication and others: RS232
+interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers (Dart Scanner, VidiCPC).
 
 ---
 

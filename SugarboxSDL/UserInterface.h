@@ -6,10 +6,14 @@
 
 #include <SDL3/SDL.h>
 
+#include "imgui.h"
+
 #include "DiskBuilder.h"
 #include "SettingsList.h"
 
 #include "DebuggerWindows.h"
+#include "MediaBrowser.h"
+#include "PeripheralsWindow.h"
 #include "SDLDisplay.h"
 #include "SettingsDialog.h"
 
@@ -20,7 +24,8 @@ class SDLSound;
 class IUserInterfaceHost : public ISettingsHost
 {
 public:
-   virtual void LoadMedia(const std::string& path) = 0;
+   // drive : the drive of a disk
+   virtual void LoadMedia(const std::string& path, int drive = 0) = 0;
    virtual void ToggleFullScreen() = 0;
    virtual bool IsFullScreen() = 0;
    virtual void Quit() = 0;
@@ -46,9 +51,16 @@ public:
    bool IsReady() const { return initialised_; }
 
    void ProcessEvent(const SDL_Event& event);
+   // A file dropped at (x, y) of the main window (pixels of the window) : the drive of the toolbar button under it,
+   // else -1
+   int DriveAt(float x, float y) const;
    // A text is edited in the interface, or one of its windows has the focus : the keys are not
    // for the emulated keyboard
    bool WantsKeyboard() const;
+   // The pointer is over one of the windows of the interface : the mouse is not for the CPC
+   bool WantsMouse() const;
+   // Shown for a few seconds in the status bar
+   void Notify(const std::string& message) { ShowMessage(message); }
    // The emulation stopped (any thread) : the debugger shows where, and opens if asked
    void NotifyStop(bool open_debugger) { debugger_.NotifyStop(open_debugger); }
    void OpenDebugger() { open_debugger_ = true; }
@@ -68,8 +80,9 @@ public:
    // Files chosen in the dialogs since the last call
    void HandleDialogResults();
 
-   // Screenshot in the pictures folder (Pictures/Sugarbox), named after the date
-   void QuickScreenshot();
+   // Screenshot in the pictures folder (Pictures/Sugarbox), named after the date. shown : as the display shaders
+   // draw it, at the size shown (else the picture of the CPC, 768 x 544)
+   void QuickScreenshot(bool shown = false);
 
    // The media in the drive / the tape player is about to be replaced : false to keep it
    bool ConfirmDiskChange(int drive);
@@ -113,13 +126,21 @@ protected:
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResult(const DialogResult& result);
    bool Confirm(const char* message);
-   void Screenshot(const std::string& path);
+   void Screenshot(const std::string& path, bool shown = false);
    // Shown for a few seconds in the status bar
    void ShowMessage(const std::string& message);
 
    void DrawMenuBar();
+   void DrawToolbar();
+   // Notifications (ShowMessage)
+   void DrawToasts();
+   void RestoreSpeed();
+   void HandleBrowserAction(const MediaBrowser::Action& action);
+   void AddRecent(const std::string& path);
    void DrawDiskMenu(int drive);
    void DrawStatusBar(const Statistics& statistics);
+   // Light pen or light gun plugged : a crosshair instead of the pointer over the CPC screen (a dot while pressed)
+   void DrawLightPenPointer();
    void DrawDriveStatus(int drive);
    bool IsSpeed(int limit, int speed) const;
    void SetSpeed(int limit, int speed);
@@ -134,12 +155,22 @@ protected:
    int top_margin_ = 0;
    int bottom_margin_ = 0;
    bool popup_open_ = false;
-   std::string message_;
-   Uint64 message_end_ = 0;
+   struct Toast
+   {
+      std::string text;
+      Uint64 start;
+   };
+   std::vector<Toast> toasts_;
 
    SettingsDialog settings_dialog_;
    DebuggerWindows debugger_;
+   PeripheralsWindow peripherals_;
    bool open_debugger_ = false;
+   MediaBrowser media_browser_;
+   // Buttons of the drives in the toolbar (relative to the main window), and the file dragged over the window
+   ImVec2 drive_button_min_[2] = {}, drive_button_max_[2] = {};
+   bool dragging_ = false;
+   ImVec2 drag_position_ = {};
 
    // File dialogs : the filters must live until the dialog is closed
    DiskBuilder disk_builder_;

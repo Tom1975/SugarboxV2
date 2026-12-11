@@ -316,7 +316,12 @@ void SettingsDialog::Draw()
    }
    // Closed with its title bar button
    if (!open_ && machine_dirty_ && !ConfirmDiscardMachine()) open_ = true;
-   if (!open_) capture_joystick_ = -1;
+   if (!open_)
+   {
+      capture_joystick_ = -1;
+      // Cancel : the shaders previewed are dropped
+      host_->PreviewShader(host_->GetSettings().shader);
+   }
 
    ImGui::End();
 }
@@ -436,16 +441,109 @@ void SettingsDialog::DrawDisplayTab()
    Label("Filter");
    if (ChoiceCombo("##filter", smooth, filters)) edited_.smooth = smooth != 0;
 
-   ImGui::Checkbox("Scanlines", &edited_.scanlines);
-   ImGui::BeginDisabled(!edited_.scanlines);
-   Label("Brightness");
-   ImGui::SliderInt("##scanline", &edited_.scanline_brightness, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp);
-   ImGui::EndDisabled();
+   DrawShaderSettings();
 
    ImGui::SeparatorText("Window");
    ImGui::Checkbox("Start in full screen", &edited_.start_full_screen);
+   ImGui::Checkbox("Toolbar", &edited_.show_toolbar);
    ImGui::Checkbox("Status bar", &edited_.show_status_bar);
    ImGui::TextDisabled("The size and the position of the window are kept at exit.");
+}
+
+// Display shaders : a preset, or each value (which makes the preset Custom). Previewed on the screen at once.
+void SettingsDialog::DrawShaderSettings()
+{
+   ShaderSettings& shader = edited_.shader;
+   ImGui::SeparatorText("Monitor");
+   Label("Preset");
+   if (ImGui::BeginCombo("##preset", ShaderSettings::PresetName(shader.preset)))
+   {
+      for (int index = 0; index < ShaderSettings::PRESET_COUNT; index++)
+      {
+         const auto preset = static_cast<ShaderSettings::Preset>(index);
+         if (ImGui::Selectable(ShaderSettings::PresetName(preset), preset == shader.preset) && preset != shader.preset)
+         {
+            if (preset == ShaderSettings::PRESET_CUSTOM) shader.preset = preset;
+            else shader = ShaderSettings::FromPreset(preset);
+         }
+      }
+      ImGui::EndCombo();
+   }
+
+   bool changed = false;
+   auto slider_int = [&](const char* label, const char* id, int& value, int low, int high, const char* format) {
+      Label(label);
+      changed |= ImGui::SliderInt(id, &value, low, high, format, ImGuiSliderFlags_AlwaysClamp);
+   };
+   auto slider_float = [&](const char* label, const char* id, float& value, float low, float high, const char* format) {
+      Label(label);
+      changed |= ImGui::SliderFloat(id, &value, low, high, format, ImGuiSliderFlags_AlwaysClamp);
+   };
+
+   if (ImGui::CollapsingHeader("Beam"))
+   {
+      static const Choice beams[] = {
+         { ShaderSettings::BEAM_PIXELS, "Pixel lines (each line a band)" },
+         { ShaderSettings::BEAM_SPOT, "Spot (gaussian, wider when bright)" },
+      };
+      int beam = shader.beam;
+      Label("Beam");
+      if (ChoiceCombo("##beam", beam, beams))
+      {
+         shader.beam = static_cast<ShaderSettings::Beam>(beam);
+         changed = true;
+      }
+      if (shader.beam == ShaderSettings::BEAM_PIXELS)
+      {
+         slider_int("Lower half", "##scanline", shader.scanline_brightness, 0, 100, "%d %%");
+      }
+      else
+      {
+         slider_float("Dark spot", "##spot_dark", shader.spot_dark, 0.05f, 1.0f, "%.2f line");
+         slider_float("Bright spot", "##spot_bright", shader.spot_bright, 0.05f, 1.0f, "%.2f line");
+      }
+      slider_float("Along the line", "##spot_width", shader.spot_width, 0.0f, 3.0f, "%.2f pixel");
+      slider_float("Red X", "##red_x", shader.red_x, -2.0f, 2.0f, "%.2f pixel");
+      slider_float("Red Y", "##red_y", shader.red_y, -1.0f, 1.0f, "%.2f line");
+      slider_float("Blue X", "##blue_x", shader.blue_x, -2.0f, 2.0f, "%.2f pixel");
+      slider_float("Blue Y", "##blue_y", shader.blue_y, -1.0f, 1.0f, "%.2f line");
+   }
+   if (ImGui::CollapsingHeader("Tube"))
+   {
+      static const Choice masks[] = {
+         { ShaderSettings::MASK_NONE, "None" },
+         { ShaderSettings::MASK_APERTURE, "Aperture grille" },
+         { ShaderSettings::MASK_SHADOW, "Shadow mask (delta triads)" },
+         { ShaderSettings::MASK_SLOT, "Slot mask" },
+      };
+      int mask = shader.mask;
+      Label("Mask");
+      if (ChoiceCombo("##mask", mask, masks))
+      {
+         shader.mask = static_cast<ShaderSettings::Mask>(mask);
+         changed = true;
+      }
+      ImGui::BeginDisabled(shader.mask == ShaderSettings::MASK_NONE);
+      slider_int("Mask strength", "##mask_strength", shader.mask_strength, 0, 100, "%d %%");
+      slider_float("Mask pitch", "##mask_pitch", shader.mask_pitch, 2.0f, 9.0f, "%.1f pixels");
+      ImGui::EndDisabled();
+      slider_int("Curvature", "##curvature", shader.curvature, 0, 25, "%d %%");
+      slider_int("Corners", "##corner", shader.corner, 0, 20, "%d %%");
+      slider_int("Vignetting", "##vignetting", shader.vignetting, 0, 100, "%d %%");
+      slider_float("Persistence", "##persistence", shader.persistence, 0.0f, 50.0f, "%.1f ms");
+      Label("Monochrome");
+      changed |= ImGui::Checkbox("##monochrome", &shader.monochrome);
+      ImGui::SameLine();
+      ImGui::TextDisabled("green phosphor (GT65)");
+   }
+   if (ImGui::CollapsingHeader("Light"))
+   {
+      slider_float("Tube gamma", "##crt_gamma", shader.crt_gamma, 1.0f, 3.0f, "%.2f");
+      slider_float("Screen gamma", "##display_gamma", shader.display_gamma, 1.0f, 3.0f, "%.2f");
+      slider_int("Brightness", "##brightness", shader.brightness, 50, 200, "%d %%");
+   }
+   if (changed) shader.preset = ShaderSettings::PRESET_CUSTOM;
+   host_->PreviewShader(shader);
 }
 
 ///////////////////////////////////////////////////
@@ -468,10 +566,9 @@ void SettingsDialog::DrawInputTab()
       ImGui::SeparatorText(joy == 0 ? "CPC joystick 1" : "CPC joystick 2");
       if (joy == 1)
       {
-         // KeyboardHandler::JoystickAction only wires the first one
-         ImGui::TextDisabled("Not emulated yet.");
-         ImGui::PopID();
-         continue;
+         // Its switches are on COM2 (keyboard row 6) : only when a second joystick is plugged
+         ImGui::TextDisabled("Used when a second joystick is plugged (Machine > Peripherals).");
+         ImGui::TextDisabled("As on the real CPC, it types the keys 6, 5, R, T, G, F, B and V.");
       }
 
       int source = joystick.source;

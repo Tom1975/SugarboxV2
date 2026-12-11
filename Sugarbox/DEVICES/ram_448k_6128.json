@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "ram_448k_6128",
+  "name": "RAM expansion 448K (6128)",
+  "description": "448 KB in the banks 1-7 : with the 64 KB of the 6128 in the bank 0, 512 KB of extra RAM",
+  "machines": ["6128", "6128plus"],
+  "type": "ram_expansion",
+  "banks": 7,
+  "first_bank": 1
+}

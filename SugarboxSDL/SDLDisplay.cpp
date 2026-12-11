@@ -23,7 +23,7 @@ bool SDLDisplay::Init(SDL_Window* window)
    window_ = window;
    frame_event_type_ = SDL_RegisterEvents(1);
 
-   // No shader yet (the frame is copied with a blit) : any format the backends take
+   // The display shaders exist in SPIR-V and DXIL (CrtRenderer) ; with Metal the picture is copied with a blit
    device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
    if (device_ == nullptr)
    {
@@ -48,16 +48,16 @@ bool SDLDisplay::Init(SDL_Window* window)
    texture_info.type = SDL_GPU_TEXTURETYPE_2D;
    texture_info.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
    texture_info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-   // Each line of the frame twice : the second one is the scanline
+   // The visible part of the frame, one row per line
    texture_info.width = kWidth;
-   texture_info.height = kHeight * 2;
+   texture_info.height = kHeight;
    texture_info.layer_count_or_depth = 1;
    texture_info.num_levels = 1;
    texture_ = SDL_CreateGPUTexture(device_, &texture_info);
 
    SDL_GPUTransferBufferCreateInfo transfer_info = {};
    transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-   transfer_info.size = kWidth * kHeight * 2 * 4;
+   transfer_info.size = kWidth * kHeight * 4;
    transfer_buffer_ = SDL_CreateGPUTransferBuffer(device_, &transfer_info);
 
    if (texture_ == nullptr || transfer_buffer_ == nullptr)
@@ -65,6 +65,7 @@ bool SDLDisplay::Init(SDL_Window* window)
       SDL_Log("GPU resources creation failed : %s", SDL_GetError());
       return false;
    }
+   crt_.Init(device_, SDL_GetGPUSwapchainTextureFormat(device_, window_), kWidth, kHeight);
    return true;
 }
 
@@ -73,6 +74,7 @@ void SDLDisplay::Shutdown()
    if (device_ == nullptr) return;
 
    SDL_WaitForGPUIdle(device_);
+   crt_.Shutdown();
    if (transfer_buffer_ != nullptr) SDL_ReleaseGPUTransferBuffer(device_, transfer_buffer_);
    if (texture_ != nullptr) SDL_ReleaseGPUTexture(device_, texture_);
    SDL_ReleaseWindowFromGPUDevice(device_, window_);
@@ -186,14 +188,6 @@ bool SDLDisplay::TakeFrame()
    return true;
 }
 
-void SDLDisplay::SetScanlines(bool on, int brightness)
-{
-   brightness = SDL_clamp(brightness, 0, 100);
-   if (on != scanlines_ || brightness != scanline_brightness_) upload_again_ = true;
-   scanlines_ = on;
-   scanline_brightness_ = brightness;
-}
-
 void SDLDisplay::Render(IDisplayOverlay* overlay)
 {
    // Taken even without display : the screen captures read the last frame taken
@@ -204,34 +198,16 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
    SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(device_);
    if (command_buffer == nullptr) return;
 
-   if (new_frame || (upload_again_ && texture_has_frame_))
+   if (new_frame)
    {
-      upload_again_ = false;
-      // Visible part of the frame -> texture, each line twice
+      // Visible part of the frame -> texture
       Uint8* dest = static_cast<Uint8*>(SDL_MapGPUTransferBuffer(device_, transfer_buffer_, true));
       if (dest != nullptr)
       {
          const int* source = frames_[read_index_].data();
-         const unsigned int brightness = static_cast<unsigned int>(scanline_brightness_ * 256 / 100);
          for (int y = 0; y < kHeight; y++)
          {
-            const int* line = source + (kOriginY + y) * kBufferWidth + kOriginX;
-            Uint8* first = dest + (y * 2) * kWidth * 4;
-            Uint32* second = reinterpret_cast<Uint32*>(first + kWidth * 4);
-            memcpy(first, line, kWidth * 4);
-            if (!scanlines_)
-            {
-               memcpy(second, line, kWidth * 4);
-               continue;
-            }
-            // Darkened : each 8 bits colour scaled, the alpha kept
-            for (int x = 0; x < kWidth; x++)
-            {
-               const Uint32 pixel = static_cast<Uint32>(line[x]);
-               const Uint32 rb = (((pixel & 0x00FF00FF) * brightness) >> 8) & 0x00FF00FF;
-               const Uint32 g = (((pixel & 0x0000FF00) * brightness) >> 8) & 0x0000FF00;
-               second[x] = (pixel & 0xFF000000) | rb | g;
-            }
+            memcpy(dest + y * kWidth * 4, source + (kOriginY + y) * kBufferWidth + kOriginX, kWidth * 4);
          }
          SDL_UnmapGPUTransferBuffer(device_, transfer_buffer_);
 
@@ -239,15 +215,17 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
          SDL_GPUTextureTransferInfo transfer = {};
          transfer.transfer_buffer = transfer_buffer_;
          transfer.pixels_per_row = kWidth;
-         transfer.rows_per_layer = kHeight * 2;
+         transfer.rows_per_layer = kHeight;
          SDL_GPUTextureRegion region = {};
          region.texture = texture_;
          region.w = kWidth;
-         region.h = kHeight * 2;
+         region.h = kHeight;
          region.d = 1;
          SDL_UploadToGPUTexture(copy_pass, &transfer, &region, true);
          SDL_EndGPUCopyPass(copy_pass);
          texture_has_frame_ = true;
+         // The light of the tube for this frame (persistence : once per emulated frame)
+         crt_.Phosphor(command_buffer, texture_, shader_);
       }
    }
 
@@ -263,7 +241,6 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
       target.load_op = SDL_GPU_LOADOP_CLEAR;
       target.store_op = SDL_GPU_STOREOP_STORE;
       SDL_GPURenderPass* render_pass = SDL_BeginGPURenderPass(command_buffer, &target, 1, nullptr);
-      SDL_EndGPURenderPass(render_pass);
 
       // Between the margins (menu and status bars)
       const int area_height = static_cast<int>(swapchain_height) - margin_top_ - margin_bottom_;
@@ -285,20 +262,40 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
          }
          const Uint32 width = static_cast<Uint32>(kWidth * scale_x);
          const Uint32 height = static_cast<Uint32>(kHeight * 2 * scale_y);
+         const Uint32 x = (swapchain_width - width) / 2;
+         const Uint32 y = margin_top_ + (area_height - static_cast<int>(height)) / 2;
+         shown_x_ = static_cast<float>(x);
+         shown_y_ = static_cast<float>(y);
+         shown_w_ = static_cast<float>(width);
+         shown_h_ = static_cast<float>(height);
+         swapchain_width_ = static_cast<float>(swapchain_width);
 
-         SDL_GPUBlitInfo blit = {};
-         blit.source.texture = texture_;
-         blit.source.w = kWidth;
-         blit.source.h = kHeight * 2;
-         blit.destination.texture = swapchain;
-         blit.destination.x = (swapchain_width - width) / 2;
-         blit.destination.y = margin_top_ + (area_height - static_cast<int>(height)) / 2;
-         blit.destination.w = width;
-         blit.destination.h = height;
-         blit.load_op = SDL_GPU_LOADOP_LOAD;
-         blit.filter = smooth_ ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-         SDL_BlitGPUTexture(command_buffer, &blit);
+         if (crt_.IsReady())
+         {
+            crt_.Draw(command_buffer, render_pass, shown_x_, shown_y_, shown_w_, shown_h_, shader_, smooth_);
+            SDL_EndGPURenderPass(render_pass);
+            render_pass = nullptr;
+         }
+         else
+         {
+            // No shader for this backend : the picture copied, each line twice by the scaling
+            SDL_EndGPURenderPass(render_pass);
+            render_pass = nullptr;
+            SDL_GPUBlitInfo blit = {};
+            blit.source.texture = texture_;
+            blit.source.w = kWidth;
+            blit.source.h = kHeight;
+            blit.destination.texture = swapchain;
+            blit.destination.x = x;
+            blit.destination.y = y;
+            blit.destination.w = width;
+            blit.destination.h = height;
+            blit.load_op = SDL_GPU_LOADOP_LOAD;
+            blit.filter = smooth_ ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+            SDL_BlitGPUTexture(command_buffer, &blit);
+         }
       }
+      if (render_pass != nullptr) SDL_EndGPURenderPass(render_pass);
 
       if (overlay != nullptr)
       {
@@ -310,4 +307,97 @@ void SDLDisplay::Render(IDisplayOverlay* overlay)
       }
    }
    SDL_SubmitGPUCommandBuffer(command_buffer);
+}
+
+bool SDLDisplay::CaptureShownRGBA(std::vector<unsigned char>& rgba, int& width, int& height)
+{
+   if (device_ == nullptr || !crt_.IsReady() || !texture_has_frame_) return false;
+   const SDL_GPUTextureFormat format = SDL_GetGPUSwapchainTextureFormat(device_, window_);
+   const bool bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+   if (!bgra && format != SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM) return false;
+   // The size shown, or twice the picture if nothing was shown yet
+   width = (shown_w_ >= 1.0f) ? static_cast<int>(shown_w_) : kWidth * 2;
+   height = (shown_h_ >= 1.0f) ? static_cast<int>(shown_h_) : kHeight * 4;
+
+   SDL_GPUTextureCreateInfo texture_info = {};
+   texture_info.type = SDL_GPU_TEXTURETYPE_2D;
+   texture_info.format = format;
+   texture_info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+   texture_info.width = width;
+   texture_info.height = height;
+   texture_info.layer_count_or_depth = 1;
+   texture_info.num_levels = 1;
+   SDL_GPUTexture* texture = SDL_CreateGPUTexture(device_, &texture_info);
+   SDL_GPUTransferBufferCreateInfo transfer_info = {};
+   transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+   transfer_info.size = static_cast<Uint32>(width * height * 4);
+   SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(device_, &transfer_info);
+   SDL_GPUCommandBuffer* command_buffer = (texture != nullptr && transfer != nullptr) ? SDL_AcquireGPUCommandBuffer(device_) : nullptr;
+   bool done = false;
+   if (command_buffer != nullptr)
+   {
+      SDL_GPUColorTargetInfo target = {};
+      target.texture = texture;
+      target.clear_color = { 0.0f, 0.0f, 0.0f, 1.0f };
+      target.load_op = SDL_GPU_LOADOP_CLEAR;
+      target.store_op = SDL_GPU_STOREOP_STORE;
+      SDL_GPURenderPass* render_pass = SDL_BeginGPURenderPass(command_buffer, &target, 1, nullptr);
+      crt_.Draw(command_buffer, render_pass, 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), shader_, smooth_);
+      SDL_EndGPURenderPass(render_pass);
+
+      SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(command_buffer);
+      SDL_GPUTextureRegion region = {};
+      region.texture = texture;
+      region.w = width;
+      region.h = height;
+      region.d = 1;
+      SDL_GPUTextureTransferInfo destination = {};
+      destination.transfer_buffer = transfer;
+      destination.pixels_per_row = width;
+      destination.rows_per_layer = height;
+      SDL_DownloadFromGPUTexture(copy_pass, &region, &destination);
+      SDL_EndGPUCopyPass(copy_pass);
+
+      SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command_buffer);
+      if (fence != nullptr)
+      {
+         SDL_WaitForGPUFences(device_, true, &fence, 1);
+         SDL_ReleaseGPUFence(device_, fence);
+         const Uint8* pixels = static_cast<const Uint8*>(SDL_MapGPUTransferBuffer(device_, transfer, false));
+         if (pixels != nullptr)
+         {
+            rgba.assign(pixels, pixels + static_cast<size_t>(width) * height * 4);
+            SDL_UnmapGPUTransferBuffer(device_, transfer);
+            for (size_t i = 0; i < rgba.size(); i += 4)
+            {
+               if (bgra) std::swap(rgba[i], rgba[i + 2]);
+               rgba[i + 3] = 0xFF;
+            }
+            done = true;
+         }
+      }
+   }
+   if (transfer != nullptr) SDL_ReleaseGPUTransferBuffer(device_, transfer);
+   if (texture != nullptr) SDL_ReleaseGPUTexture(device_, texture);
+   return done;
+}
+
+bool SDLDisplay::WindowToMonitor(float window_x, float window_y, int& x, int& y) const
+{
+   if (window_ == nullptr || shown_w_ <= 0.0f || shown_h_ <= 0.0f) return false;
+   int window_width = 0, window_height = 0;
+   SDL_GetWindowSize(window_, &window_width, &window_height);
+   if (window_width <= 0) return false;
+   // Window coordinates -> swapchain pixels (high DPI)
+   const float density = swapchain_width_ / static_cast<float>(window_width);
+   const float u = (window_x * density - shown_x_) / shown_w_;
+   const float v = (window_y * density - shown_y_) / shown_h_;
+   if (u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f) return false;
+   // Where the shaders take this point of the picture from (curved tube), when they draw it
+   float source_u = u, source_v = v;
+   if (crt_.IsReady() && !CrtRenderer::ToSource(shader_, u, v, source_u, source_v)) return false;
+   // The picture is the part kOriginX, kOriginY, kWidth x kHeight of the monitor lines
+   x = kOriginX + static_cast<int>(source_u * kWidth);
+   y = kOriginY + static_cast<int>(source_v * kHeight);
+   return true;
 }

@@ -1,8 +1,11 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include <SDL3/SDL.h>
+
+#include "ShaderSettings.h"
 
 // Preferences of the SDL frontend, in Sugarbox.ini :
 // - [Current] : the keys the core reads at startup (machine, disks), shared with the Qt
@@ -27,16 +30,21 @@ public:
    bool autoload = true;
    // Empty : Pictures/Sugarbox
    std::string screenshot_dir;
+   // Media loaded, the newest first (kRecentMedia at most)
+   static const int kRecentMedia = 12;
+   std::vector<std::string> recent_media;
+   // Folder shown by the media browser (empty : the current folder)
+   std::string browser_folder;
 
    // Display
    enum Scaling { SCALE_FIT, SCALE_INTEGER, SCALE_STRETCH };
    Scaling scaling = SCALE_FIT;
    bool smooth = false;
-   bool scanlines = false;
-   // Brightness of the darkened lines, in percent
-   int scanline_brightness = 60;
+   // Display shaders (the Scanlines keys of the former versions are read once, if there is no shader key)
+   ShaderSettings shader;
    bool start_full_screen = false;
    bool show_status_bar = true;
+   bool show_toolbar = true;
    // Window at exit (-1 : not known yet)
    int window_x = -1;
    int window_y = -1;
@@ -63,4 +71,6 @@ public:
 
    // Folder of the screenshots taken with F12
    std::string GetScreenshotFolder() const;
+   // A media loaded : first of the recent ones
+   void AddRecentMedia(const std::string& path);
 };
