@@ -121,6 +121,7 @@ bool UserInterface::Init(SDL_Window* window, SDLDisplay* display, Emulation* emu
       disk_save_filters_.push_back({ filter_strings_[1 + i * 2].c_str(), filter_strings_[2 + i * 2].c_str() });
    }
    media_filters_ = { { "Media", media_pattern_.c_str() }, kAllFiles };
+   media_browser_.Init(&disk_builder_, media_pattern_);
    return true;
 }
 
@@ -136,6 +137,62 @@ void UserInterface::Shutdown()
 void UserInterface::ProcessEvent(const SDL_Event& event)
 {
    if (initialised_) ImGui_ImplSDL3_ProcessEvent(&event);
+   switch (event.type)
+   {
+   case SDL_EVENT_DROP_BEGIN:
+   case SDL_EVENT_DROP_POSITION:
+      dragging_ = true;
+      drag_position_ = ImVec2(event.drop.x, event.drop.y);
+      break;
+   case SDL_EVENT_DROP_FILE:
+   case SDL_EVENT_DROP_COMPLETE:
+      dragging_ = false;
+      break;
+   default:
+      break;
+   }
+}
+
+int UserInterface::DriveAt(float x, float y) const
+{
+   if (!initialised_ || !host_->GetSettings().show_toolbar) return -1;
+   for (int drive = 0; drive < 2; drive++)
+   {
+      if (x >= drive_button_min_[drive].x && x < drive_button_max_[drive].x && y >= drive_button_min_[drive].y && y < drive_button_max_[drive].y)
+      {
+         return drive;
+      }
+   }
+   return -1;
+}
+
+void UserInterface::AddRecent(const std::string& path)
+{
+   host_->GetSettings().AddRecentMedia(path);
+}
+
+void UserInterface::HandleBrowserAction(const MediaBrowser::Action& action)
+{
+   switch (action.kind)
+   {
+   case MediaBrowser::Action::OPEN:
+      host_->LoadMedia(action.path);
+      break;
+   case MediaBrowser::Action::INSERT_DISK:
+      if (ConfirmDiskChange(action.drive) && emulation_->LoadDisk(action.path.c_str(), action.drive) == 0) AddRecent(action.path);
+      break;
+   case MediaBrowser::Action::RUN_FILE:
+      if (ConfirmDiskChange(0))
+      {
+         // The RUN is typed when the disk is in the drive
+         emulation_->SetNextRun(action.file);
+         if (emulation_->LoadDisk(action.path.c_str(), 0) == 0) AddRecent(action.path);
+         else emulation_->SetNextRun(std::string());
+      }
+      break;
+   default:
+      break;
+   }
 }
 
 void UserInterface::RenderPlatformWindows()
@@ -239,6 +296,7 @@ void UserInterface::BuildFrame(const Statistics& statistics)
    debugger_.Draw();
    peripherals_.Draw();
    settings_dialog_.Draw();
+   HandleBrowserAction(media_browser_.Draw(host_->GetSettings()));
    popup_open_ = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 
    ImGui::Render();
@@ -320,6 +378,22 @@ void UserInterface::DrawMenuBar()
    if (ImGui::BeginMenu("File"))
    {
       if (ImGui::MenuItem("Open media...")) OpenDialog(DLG_OPEN_MEDIA);
+      if (ImGui::MenuItem("Media browser...")) media_browser_.Open();
+      AppSettings& recent = host_->GetSettings();
+      if (ImGui::BeginMenu("Recent media", !recent.recent_media.empty()))
+      {
+         std::string chosen;
+         for (const auto& path : recent.recent_media)
+         {
+            if (ImGui::MenuItem(std::filesystem::u8path(path).filename().u8string().c_str())) chosen = path;
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", path.c_str());
+         }
+         ImGui::Separator();
+         if (ImGui::MenuItem("Clear the list")) recent.recent_media.clear();
+         ImGui::EndMenu();
+         // After the loop : loading changes the list
+         if (!chosen.empty()) host_->LoadMedia(chosen);
+      }
       if (ImGui::MenuItem("Run CSL script...")) OpenDialog(DLG_RUN_SCRIPT);
       ImGui::Separator();
       if (ImGui::MenuItem("Autoload", nullptr, emulation_->IsAutoloadEnabled()))
@@ -708,7 +782,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
    }
 
    case DLG_INSERT_DISK:
-      if (ConfirmDiskChange(result.drive)) emulation_->LoadDisk(path.c_str(), result.drive);
+      if (ConfirmDiskChange(result.drive) && emulation_->LoadDisk(path.c_str(), result.drive) == 0) AddRecent(path);
       break;
 
    case DLG_SAVE_DISK:
@@ -738,7 +812,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
    }
 
    case DLG_INSERT_TAPE:
-      if (ConfirmTapeChange()) emulation_->LoadTape(path.c_str());
+      if (ConfirmTapeChange() && emulation_->LoadTape(path.c_str()) == 0) AddRecent(path);
       break;
 
    case DLG_SAVE_TAPE:
@@ -763,6 +837,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
    case DLG_LOAD_SNA:
       emulation_->LoadSnapshot(path.c_str());
+      AddRecent(path);
       break;
 
    case DLG_SAVE_SNA:
@@ -772,6 +847,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
    case DLG_LOAD_SNR:
       emulation_->LoadSnr(path.c_str());
+      AddRecent(path);
       break;
 
    case DLG_RECORD_SNR:
@@ -782,6 +858,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
    case DLG_LOAD_CPR:
       if (extension == "xpr") emulation_->LoadXpr(path.c_str());
       else emulation_->LoadCpr(path.c_str());
+      AddRecent(path);
       break;
 
    case DLG_SAVE_SCREENSHOT:
@@ -866,7 +943,11 @@ void UserInterface::DrawToolbar()
       using UiStyle::Icon;
       auto same_line = []() { ImGui::SameLine(); };
 
-      if (UiStyle::IconButton("##open", Icon::Open, "Open media (disk, tape, snapshot, cartridge...)")) OpenDialog(DLG_OPEN_MEDIA);
+      if (UiStyle::IconButton("##open", Icon::Open, "Media browser : disks with their catalogue, tapes, snapshots, cartridges\nRight click : system file dialog", true, media_browser_.IsOpen()))
+      {
+         media_browser_.Open();
+      }
+      if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) OpenDialog(DLG_OPEN_MEDIA);
       same_line();
       UiStyle::ToolbarSeparator();
       same_line();
@@ -891,11 +972,20 @@ void UserInterface::DrawToolbar()
          std::string tooltip = std::string("Drive ") + static_cast<char>('A' + drive) + " : ";
          const char* path = emulation_->IsDiskPresent(drive) ? engine->GetFDC()->GetDiskPath(drive) : nullptr;
          tooltip += (path != nullptr && path[0] != 0) ? std::filesystem::u8path(path).filename().u8string() : std::string("no disk");
-         tooltip += "\nClick : insert a disk";
+         tooltip += "\nClick : insert a disk. Or drop a disk file here.";
+         const ImVec2 at = ImGui::GetCursorScreenPos();
+         const float button = ImGui::GetFrameHeight();
+         drive_button_min_[drive] = ImVec2(at.x - viewport->Pos.x, at.y - viewport->Pos.y);
+         drive_button_max_[drive] = ImVec2(drive_button_min_[drive].x + button, drive_button_min_[drive].y + button);
          if (UiStyle::IconButton(drive == 0 ? "##diska" : "##diskb", Icon::Disk, tooltip.c_str(), fdc_present, path != nullptr && path[0] != 0,
             drive == 0 ? "A" : "B"))
          {
             OpenDialog(DLG_INSERT_DISK, drive);
+         }
+         // A file dragged over the button : it goes to this drive
+         if (dragging_ && DriveAt(drag_position_.x, drag_position_.y) == drive)
+         {
+            ImGui::GetWindowDrawList()->AddRect(at, ImVec2(at.x + button, at.y + button), UiStyle::Accent(), style.FrameRounding, 0, 2.0f);
          }
          same_line();
       }

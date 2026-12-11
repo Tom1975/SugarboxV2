@@ -74,7 +74,7 @@ namespace
       const char* GetNextSoundName() override { return nullptr; }
 
       // IUserInterfaceHost
-      void LoadMedia(const std::string& path) override;
+      void LoadMedia(const std::string& path, int drive = 0) override;
       void ToggleFullScreen() override;
       bool IsFullScreen() override;
       void Quit() override { running_ = false; }
@@ -449,7 +449,9 @@ namespace
       case SDL_EVENT_DROP_FILE:
          if (event.drop.data != nullptr && event.drop.windowID == main_window)
          {
-            LoadMedia(event.drop.data);
+            // On the button of a drive in the toolbar : that drive
+            const int drive = ui_.DriveAt(event.drop.x, event.drop.y);
+            LoadMedia(event.drop.data, drive < 0 ? 0 : drive);
          }
          break;
 
@@ -737,7 +739,7 @@ namespace
    }
 
    // Same handling as the drop on the Qt window
-   void SugarboxSDL::LoadMedia(const std::string& path)
+   void SugarboxSDL::LoadMedia(const std::string& path, int drive)
    {
       DataContainer* container = emulation_.CanLoad(path.c_str());
       if (container == nullptr)
@@ -748,6 +750,7 @@ namespace
          if (extension == ".csl")
          {
             emulation_.AddScript(file_path);
+            settings_.AddRecentMedia(path);
          }
          else
          {
@@ -761,18 +764,20 @@ namespace
          MediaManager::MEDIA_DISK, MediaManager::MEDIA_SNA, MediaManager::MEDIA_SNR, MediaManager::MEDIA_TAPE,
          MediaManager::MEDIA_BIN, MediaManager::MEDIA_CPR, MediaManager::MEDIA_XPR };
 
+      bool loaded = true;
       switch (media_manager.GetType(list_of_types))
       {
       case MediaManager::MEDIA_SNA:
          emulation_.LoadSnapshot(path.c_str());
          break;
       case MediaManager::MEDIA_DISK:
-         if (ui_.ConfirmDiskChange(0)) emulation_.LoadDisk(container, 0);
+         loaded = ui_.ConfirmDiskChange(drive) && emulation_.LoadDisk(container, drive) == 0;
+         if (loaded && drive != 0) ui_.Notify(std::string("Disk in drive B : ") + std::filesystem::u8path(path).filename().u8string());
          break;
       case MediaManager::MEDIA_TAPE:
       {
          auto list = container->GetFileList();
-         if (!list.empty() && ui_.ConfirmTapeChange()) emulation_.LoadTape(list[0]);
+         loaded = !list.empty() && ui_.ConfirmTapeChange() && emulation_.LoadTape(list[0]) == 0;
          break;
       }
       case MediaManager::MEDIA_SNR:
@@ -789,8 +794,10 @@ namespace
          break;
       default:
          SDL_Log("Unsupported media : %s", path.c_str());
+         loaded = false;
          break;
       }
+      if (loaded) settings_.AddRecentMedia(path);
    }
 }
 
