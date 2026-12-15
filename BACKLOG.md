@@ -35,7 +35,11 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 - [ ] DMA sequencer: pauses with 1/2/3 channels, channel 2 interrupt (current model PROVISIONAL). *(measurement:
   P12, P13, PLUSDMA2)*
-- [ ] Disabled Plus tests: `andy`, `asic_after_lock`, `asicppi`, `asicraster`.
+- [ ] Disabled Plus tests (see the comments in `PLUS.cpp`): `andy` (file missing on `asic.dsk`), `asic_after_lock`
+  (no reference from a real Plus), `asicppi` ("ppi control r/w": reading `#F7xx`), `asicraster` (colour `#40`
+  written with `OUT #7F00`: grey here, blue on the photo). *(measurement)*
+- [x] Sonic GX (cartridge): the bonus stage after act 1 was displayed corrupted, then the game crashed (DCSR sampled
+  2 µs after the HSYNC rise, measurement P35).
 
 ### Validation with test programs and demos
 
