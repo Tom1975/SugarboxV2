@@ -260,7 +260,7 @@ The `Pnn` references are the open questions of
 | RAM expansions from definition files (dk'tronics style) | ✅ | Pages per configuration, c3 on a 464, 4 MB schemes not confirmed (P23); X-Mem, Silicon Disc, Vortex not modelled |
 | Albireo 2.0 (CH376: microSD, USB key, USB mouse) | ✅ | Values the WCH data sheets do not give (P24, P26); UART of the 1.x boards not modelled |
 | M4 Board (microSD, ROM slots, DSK as folders, hack menu, WiFi) | ⚠️ | No web interface, network on 127.0.0.1 only, no cartridges or C_NMI; holds /WAIT where the board uses /BUSRQ (P25) |
-| Amstrad SSA-1 / DK'tronics speech synthesiser (SP0256-AL2) | ✅ | Needs the SP0256-AL2 ROM (not supplied); the wait before an allophone in standby, the 7-bit output and the board filter not modelled (P27) |
+| Amstrad SSA-1 / DK'tronics speech synthesiser (SP0256-AL2) | ⚠️ | Needs the SP0256-AL2 ROM (not supplied); the wait before an allophone in standby, the 7-bit output and the board filter not modelled (P27) |
 | HackIt / Le Hackeur | ✅ | ROM number decoding and default number not confirmed (P28) |
 | SYMBiFACE II (IDE, DS12885 clock, PS/2 mouse, 512 KB RAM) | ⚠️ | Rewritable ROM not modelled; raw disk images only (no .hdf); clock RAM not kept between sessions; board documentation not read yet (P29) |
 | DK'tronics light pen | ⚠️ | Pen button not modelled; latch timing per CRTC type not confirmed (P19) |
