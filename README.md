@@ -17,8 +17,7 @@ The binary is named `Sugarbox` in both packages.
 
 ## Table of contents
 
-- [Changes since 2.2](#changes-since-22)
-- [What's new in 2.2](#whats-new-in-22)
+- [What's new](#whats-new)
 - [Install](#install)
 - [Build](#build)
 - [Usage](#usage)
@@ -30,47 +29,18 @@ The binary is named `Sugarbox` in both packages.
 
 ---
 
-## Changes since 2.2
+## What's new
 
-Not released yet (`develop` branch).
+Next version (`develop` branch):
 
-- **Peripherals**: the 50 pin expansion connector is modelled; devices are described with their own settings
-  (see [Peripherals](#peripherals)). MF2 button.
-- **Display shaders** (SDL frontend): CRT monitor, scanlines, shadow mask, curvature and phosphor persistence, with
-  presets (Sharp, Scanlines, CTM644, GT65, Custom) and a live preview; Shift+F12 saves the picture as shown.
-- **SDL frontend**: new look, access to the media, the features of the Qt frontend.
-- **CPC+**: the interrupt controller keeps one request per source (Sonic GX no longer freezes); the DMA reads DCSR
-  2 µs after the HSYNC (Sonic GX bonus stage); an ink written by OUT is taken on the Mode 2 pixel 5 of the µs, as on
-  a real 6128 Plus; PPI control port read and port A in input; fixes found with Roudoudou's cartridges.
-- **Gate Array**: with a CRTC 1, the interrupt reaches the Z80 3 pixels after the HSYNC pin.
-- **Tape**: input stage of the WAV files.
-- **Disk**: the loaders (DSK, HFE, .tap) stay inside the buffer they load; the autorun picks the right program on more
-  disks (CP/M boot disks, empty or unreadable files, decoy catalogues).
-- **Keyboard**: a pasted upper case or shifted character is typed with SHIFT pressed first, as the firmware expects.
-- **Speed**: the video and monitor code of the core run faster, with the same output.
-- **Debugger**: joystick command in the debug server.
-- **Tests**: real machine test disks with their photos; every old game test runs again.
+- display shaders in the SDL frontend: CRT monitor, scanlines, mask, curvature, phosphor persistence;
+- a reworked SDL frontend: new look, media browser, drive panel, tape recorder, virtual keyboard;
+- the expansion connector and its peripherals;
+- CPC+ fixes (Sonic GX), faster core.
 
----
+2.2: SDL3 frontend, CRTC reworked for the five types, CTM644 monitor model, GX4000, G-Sync mode.
 
-## What's new in 2.2
-
-- **SugarboxV2SDL**: a new SDL3 frontend (settings window, gamepads, scaling, display shaders, debugger windows).
-  Each frontend has its own package.
-- **CRTC emulation reworked** for the five types (0 to 4), following the *Amstrad CPC CRTC Compendium* and checked
-  against SHAKER screens photographed on real machines.
-- **Gate Array, interrupts and I/O**: inks, mode changes, VSYNC and INT timings, PAL and bus conflicts.
-- **CPC+ / GX4000**: GX4000 console support in the core, ASIC DMA sequencer, stricter cartridge loading.
-- **CTM644 monitor model**: the horizontal AFC follows the sync pulses.
-- **Tape**: new input model and drive start-up; Speedlock loaders fixed.
-- **Disk**: FDC status and FORMAT fixes.
-- **G-Sync mode**: frames paced on the display, sound resampled to follow.
-- **Snapshots**: the real CPC type is saved, CRTC and PSG states fixed.
-- **Reliability**: invalid debug requests no longer close the emulator; CSL escape keys, `reset soft` and freezes fixed;
-  power on no longer leaves the previous picture or colours; sound no longer blocks the emulation.
-
-Some behaviours are deduced from measures and not proven yet: see
-[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md).
+Every change, version by version: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -325,6 +295,8 @@ interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digi
 The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore). Its tests cover the CRTC Compendium chapter by
 chapter, 163 disk and tape images, and the SHAKER 2.7 modules on CRTC 0 to 4. Remaining differences are listed in
 [COMPENDIUM_TESTS.md](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/COMPENDIUM_TESTS.md).
+Some behaviours are deduced from measures and not proven yet: see
+[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md).
 
 ---
 
