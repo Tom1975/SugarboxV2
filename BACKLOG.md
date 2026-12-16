@@ -51,12 +51,13 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 - [ ] WAV input stage: the input level of the analogue WAV files (1 V peak, PROVISIONAL); the 464 input chain (the
   real PPI signal looks like a 700-1500 Hz high-pass, not the 6128 stage). *(measurement)*
-- [ ] Unsupported protections: Ariolasoft, Digital Integration, The Red Arrow (custom musical), Lenslok (Tomahawk).
 
 ### Disk
 
-- [ ] Disk dumps that do not run yet: Contamination, DespotikDesign, Dogfight, OperationThunderbolt, Zaxx.
-- [ ] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi.
+- [x] Disk dumps that did not run: Contamination, DespotikDesign, Dogfight, OperationThunderbolt, Zaxx (UK 6128
+  configuration, SHIFT pressed before a pasted shifted character).
+- [x] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi (CP/M boot disks, empty or
+  unreadable files, decoy catalogues).
 - [ ] DSK loader: memory used by a loaded image is never freed.
 
 ### Expansions
