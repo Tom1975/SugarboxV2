@@ -36,6 +36,8 @@ Not released yet (`develop` branch).
 
 - **Peripherals**: the 50 pin expansion connector is modelled; devices are described with their own settings
   (see [Peripherals](#peripherals)). MF2 button.
+- **Display shaders** (SDL frontend): CRT monitor, scanlines, shadow mask, curvature and phosphor persistence, with
+  presets (Sharp, Scanlines, CTM644, GT65, Custom) and a live preview; Shift+F12 saves the picture as shown.
 - **SDL frontend**: new look, access to the media, the features of the Qt frontend.
 - **CPC+**: the interrupt controller keeps one request per source (Sonic GX no longer freezes); the DMA reads DCSR
   2 µs after the HSYNC (Sonic GX bonus stage); an ink written by OUT is taken on the Mode 2 pixel 5 of the µs, as on
