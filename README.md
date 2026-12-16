@@ -17,6 +17,7 @@ The binary is named `Sugarbox` in both packages.
 
 ## Table of contents
 
+- [Changes since 2.2](#changes-since-22)
 - [What's new in 2.2](#whats-new-in-22)
 - [Install](#install)
 - [Build](#build)
@@ -26,6 +27,27 @@ The binary is named `Sugarbox` in both packages.
 - [Peripherals](#peripherals)
 - [Accuracy](#accuracy)
 - [Credits](#credits)
+
+---
+
+## Changes since 2.2
+
+Not released yet (`develop` branch).
+
+- **Peripherals**: the 50 pin expansion connector is modelled; devices are described with their own settings
+  (see [Peripherals](#peripherals)). MF2 button.
+- **SDL frontend**: new look, access to the media, the features of the Qt frontend.
+- **CPC+**: the interrupt controller keeps one request per source (Sonic GX no longer freezes); the DMA reads DCSR
+  2 µs after the HSYNC (Sonic GX bonus stage); an ink written by OUT is taken on the Mode 2 pixel 5 of the µs, as on
+  a real 6128 Plus; PPI control port read and port A in input; fixes found with Roudoudou's cartridges.
+- **Gate Array**: with a CRTC 1, the interrupt reaches the Z80 3 pixels after the HSYNC pin.
+- **Tape**: input stage of the WAV files.
+- **Disk**: the loaders (DSK, HFE, .tap) stay inside the buffer they load; the autorun picks the right program on more
+  disks (CP/M boot disks, empty or unreadable files, decoy catalogues).
+- **Keyboard**: a pasted upper case or shifted character is typed with SHIFT pressed first, as the firmware expects.
+- **Speed**: the video and monitor code of the core run faster, with the same output.
+- **Debugger**: joystick command in the debug server.
+- **Tests**: real machine test disks with their photos; every old game test runs again.
 
 ---
 
@@ -309,3 +331,6 @@ chapter, 163 disk and tape images, and the SHAKER 2.7 modules on CRTC 0 to 4. Re
 - **Longshot (Serge Querné)** / [Logon System](http://www.logonsystem.eu): *Amstrad CPC CRTC Compendium*
   (CC BY-NC-ND 4.0) and [SHAKER](https://shaker.logonsystem.eu)
 - Sugarbox logo by **Barjack**
+- **Romain Tisserand** ([rtissera](https://github.com/rtissera)): GX4000 console, engine save states, snapshot
+  fixes (real CPC type, CRTC and PSG state, .SNA in memory), cartridge loading checks, parallel tests, tape recording
+  and PlayCity / Z84C30 fixes in CPCCore
