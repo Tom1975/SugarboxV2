@@ -49,8 +49,10 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 ### Tape
 
-- [ ] WAV input stage: the input level of the analogue WAV files (1 V peak, PROVISIONAL); the 464 input chain (the
-  real PPI signal looks like a 700-1500 Hz high-pass, not the 6128 stage). *(measurement)*
+- [x] WAV input stage: one input stage, the 6128 EAR input, for every machine. The aim is to read everything a real
+  CPC reads; no protection is known to load on a 464 and not on a 6128 because of the read itself, so the 464 head
+  chain (Q301, C317 high-pass near 500 Hz, IC302 Schmitt trigger) is not modelled. The input level of the analogue
+  WAV files (1 V peak) stays PROVISIONAL: 0.3 to 3 V read the corpus alike.
 
 ### Disk
 
