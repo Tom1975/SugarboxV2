@@ -44,6 +44,7 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 ### Validation with test programs and demos
 
 - [ ] SHAKER pages to compare again with new photos; B1 #01D4 and D1 references to validate. *(measurement)*
+- [ ] HBL.DSK ("17 - Demos test"): check that it runs as on a real CPC, then make it a test (Dumps_Disk).
 - [ ] Demos from "17 - Demos test" (5KB 3, ovl4 on CRTC 2, Highway To Hell, Maxi Micro Meeting): on hold until the way
   to start them from DSK and their real behaviour per CRTC type are known.
 
