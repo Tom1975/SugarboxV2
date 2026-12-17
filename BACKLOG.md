@@ -35,9 +35,9 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 - [ ] DMA sequencer: pauses with 1/2/3 channels, channel 2 interrupt (current model PROVISIONAL). *(measurement:
   P12, P13, PLUSDMA2)*
-- [ ] Disabled Plus tests (see the comments in `PLUS.cpp`): `andy` (file missing on `asic.dsk`), `asic_after_lock`
-  (no reference from a real Plus), `asicppi` ("ppi control r/w": reading `#F7xx`), `asicraster` (colour `#40`
-  written with `OUT #7F00`: grey here, blue on the photo). *(measurement)*
+- [x] Disabled Plus tests, all enabled: `andy` and `asicppi` (Plus PPI control port read), `asicraster` (the blue of
+  the photo is the monitor), `asic_after_lock` (photo P39-P41: the ASIC takes an ink written by OUT on the Mode 2
+  pixel 5 of the µs, §9.2.2).
 - [x] Sonic GX (cartridge): the bonus stage after act 1 was displayed corrupted, then the game crashed (DCSR sampled
   2 µs after the HSYNC rise, measurement P35).
 
@@ -51,12 +51,13 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 - [ ] WAV input stage: the input level of the analogue WAV files (1 V peak, PROVISIONAL); the 464 input chain (the
   real PPI signal looks like a 700-1500 Hz high-pass, not the 6128 stage). *(measurement)*
-- [ ] Unsupported protections: Ariolasoft, Digital Integration, The Red Arrow (custom musical), Lenslok (Tomahawk).
 
 ### Disk
 
-- [ ] Disk dumps that do not run yet: Contamination, DespotikDesign, Dogfight, OperationThunderbolt, Zaxx.
-- [ ] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi.
+- [x] Disk dumps that did not run: Contamination, DespotikDesign, Dogfight, OperationThunderbolt, Zaxx (UK 6128
+  configuration, SHIFT pressed before a pasted shifted character).
+- [x] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi (CP/M boot disks, empty or
+  unreadable files, decoy catalogues).
 - [ ] DSK loader: memory used by a loaded image is never freed.
 
 ### Expansions
