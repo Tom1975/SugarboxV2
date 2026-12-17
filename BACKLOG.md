@@ -108,9 +108,16 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 ## 3. Sugarbox (application)
 
-- [ ] After a `-s` script, emulation stays in debug break: a CSL `snapshot` is never written, CSL `disk_insert` has
-  no visible effect. *(to check)*
-- [ ] In debug mode, the wait for a command grows at each pause (100 → 350 ms). *(to check)*
+- [x] After a `-s` script, emulation stayed in debug break: it now goes back to what it was doing (running, or
+  stopped in the debugger). Fixed with it: `snapshot` written at once (and under its `snapshot_name`), `key_output`
+  (press delay never set, delays in µs, escapes such as `\(RET)` typed on the CPC matrix), file names joined to
+  `disk_dir` / `tape_dir` / `snapshot_dir`, `screenshot` with no extension saved as PNG, a line with only a comment.
+- [x] In debug mode, the wait for a command grew at each pause (100 → 350 ms): fixed by the custom speed fix
+  (CPCCore #54); measured again: about 1 ms, the same after 6 pauses.
+- [ ] Two CSL interpreters: the application one (`Sugarbox/Script.cpp`, partial: no `\(KOF)`, no `{...}` groups,
+  no `wait_ssm`, `vsync` option...) and the CPCCore one (`CslScript`, CSL 1.5, used by the tests): the application
+  should use `CslScript`.
+- [ ] Qt screenshot (`CDisplay::Screenshot`): a white band at the top, the picture is cut.
 - [ ] Sound: broken reset / looping sound fix to confirm on a real setup.
 - [ ] Implement a libretro interface so that CPCCore can be added as a libretro core (RetroArch and other
   frontends): video, audio, input, media loading, saved states.

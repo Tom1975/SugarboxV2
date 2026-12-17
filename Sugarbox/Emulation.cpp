@@ -2,6 +2,7 @@
 #include <chrono>
 #include <thread>
 #include <sstream>
+#include <fstream>
 
 #include "Emulation.h"
 #include "wav.h"
@@ -209,11 +210,15 @@ void Emulation::EmulationLoop()
             break;
 
          case DBG_SCRIPT:
-            // Script running
+            // Script running : one command, then the next one. Over, the emulation goes back to what it
+            // was doing before (running, or stopped in the debugger)
             ExecuteNextScript();
-            stop_reason_ = IDebugerStopped::Step;
-            debug_pc_ = emulator_engine_->GetProc()->pc_;
-            debug_action_ = DBG_BREAK;
+            if (!script_player_.WaitingScript())
+            {
+               stop_reason_ = IDebugerStopped::Step;
+               debug_pc_ = emulator_engine_->GetProc()->pc_;
+               debug_action_ = script_resume_action_;
+            }
             break;
          }
 
@@ -227,8 +232,9 @@ void Emulation::EmulationLoop()
          }
 
          // Script to be run ?
-         if (script_player_.WaitingScript() )
+         if (script_player_.WaitingScript() && debug_action_ != DBG_SCRIPT)
          {
+            script_resume_action_ = debug_action_;
             debug_action_ = DBG_SCRIPT;
          }
       }
@@ -373,6 +379,16 @@ void Emulation::SaveSnapshot(const char* file_path)
 {
    const CommandLock lock(this);
    emulator_engine_->SaveSnapshot(file_path);
+}
+
+bool Emulation::SaveSnapshotNow(const char* file_path)
+{
+   const CommandLock lock(this);
+   std::vector<unsigned char> snapshot;
+   if (!emulator_engine_->SaveSnapshotNow(snapshot)) return false;
+   std::ofstream file(file_path, std::ios::binary);
+   file.write(reinterpret_cast<const char*>(snapshot.data()), static_cast<std::streamsize>(snapshot.size()));
+   return file.good();
 }
 
 void Emulation::RecordSnr(const char* file_path)

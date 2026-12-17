@@ -70,6 +70,9 @@ void SCLPlayer::LoadScript(std::filesystem::path& script_path)
       if (current_parameter.size() > 0)
          command_parameters.push_back(current_parameter);
 
+      // Only a comment after blanks : nothing to run
+      if (command_parameters.empty()) continue;
+
       // Look for command
       IScriptCommand* command = ScriptCommandFactory::GetCommand(command_parameters[0]);
       if (command != nullptr)
