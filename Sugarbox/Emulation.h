@@ -97,6 +97,8 @@ public :
    DataContainer* CanLoad(const char* file, std::vector<MediaManager::MediaType>list_of_types = { MediaManager::MEDIA_DISK, MediaManager::MEDIA_SNA, MediaManager::MEDIA_SNR, MediaManager::MEDIA_TAPE, MediaManager::MEDIA_BIN,MediaManager::MEDIA_CPR ,MediaManager::MEDIA_XPR });
    bool LoadSnapshot(const char* file_path);
    void SaveSnapshot(const char* file_path);
+   // Saved at once, on the next instruction boundary (scripts : the emulation does not run between commands)
+   bool SaveSnapshotNow(const char* file_path);
    void QuickLoadsnapshot();
    void QuickSavesnapshot();
    bool LoadSnr(const char* path_file);
@@ -131,6 +133,8 @@ public :
       DBG_BREAK,
       DBG_SCRIPT
    }debug_action_;
+   // What the emulation was doing when a script started : it goes back to it once the script is over
+   decltype(debug_action_) script_resume_action_ = DBG_NONE;
 
    void AddNotifier(IBeakpointNotifier*);
    void RemoveNotifier(IBeakpointNotifier*);

@@ -3,7 +3,8 @@
 #include "Emulation.h"
 #include "Screen.h"
 
-ScriptContext::ScriptContext() : emulation_(nullptr), display_(nullptr), delay_(0), delay_cr_(0)
+// key_delay by default (CSL standard, as CslScript) : 19968 us to press, between two keys and after a CR
+ScriptContext::ScriptContext() : emulation_(nullptr), display_(nullptr), delay_press_(19968), delay_(19968), delay_cr_(19968)
 {
    
 }
@@ -71,7 +72,7 @@ void ScriptContext::SetSnapshotName(std::string path)
 
 std::filesystem::path ScriptContext::GetSnapshotName()
 {
-   return snapshot_dir_;
+   return snapshot_name_;
 }
 
 void ScriptContext::SetScreenshotDir(std::filesystem::path path)
@@ -98,5 +99,5 @@ void ScriptContext::SetKeyDelay(unsigned int delay_press, unsigned int delay, un
 {
    delay_ = delay;
    delay_press_ = delay_press;
-   delay_cr_ = delay_cr_;
+   delay_cr_ = delay_cr;
 }

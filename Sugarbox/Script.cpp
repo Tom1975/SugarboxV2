@@ -28,9 +28,13 @@ std::map<std::string, IScriptCommand* > ScriptCommandFactory::function_map_ = {}
 std::map<std::string, unsigned int> ScriptCommandFactory::Escape_map_ = {};
 
 
-void ScriptCommandFactory::AddScanCode(std::string key, ScriptContext* context, unsigned int line, unsigned int column)
+// An escape names a key of the CPC matrix (line, bit). It is kept above 0xFF, apart from the characters : the scan
+// code of the host keyboard is not used, it can be below 0x100 and would be typed as a character.
+static const unsigned int kMatrixKey = 0x10000;
+
+void ScriptCommandFactory::AddScanCode(std::string key, ScriptContext* /*context*/, unsigned int line, unsigned int column)
 {
-   Escape_map_[key] = context->GetEmulation()->GetKeyboardHandler()->GetScanCode(line, column);
+   Escape_map_[key] = kMatrixKey | (line * 8 + column);
 }
 
 void ScriptCommandFactory::InitFactory(ScriptContext* context)
@@ -203,7 +207,7 @@ bool CommandDiskInsert::Execute(std::vector<std::string>& param)
    param[param_name].erase(std::remove(param[param_name].begin(), param[param_name].end(), '"'), param[param_name].end());
    param[param_name].erase(std::remove(param[param_name].begin(), param[param_name].end(), '\''), param[param_name].end());
 
-   p += param[param_name];
+   p /= param[param_name];
    context_->GetEmulation()->GetEngine()->LoadDisk(p.string().c_str(), drive);
    
 
@@ -239,7 +243,7 @@ bool CommandTapeInsert::Execute(std::vector<std::string>& param)
    }
 
    std::filesystem::path p = context_->GetTapeDir();
-   p += param[1];
+   p /= param[1];
    context_->GetEmulation()->GetEngine()->LoadTape(p.string().c_str());
 
    return true;
@@ -298,7 +302,7 @@ bool CommandSnapshotLoad::Execute(std::vector<std::string>& param)
       return true;
    }
    std::filesystem::path p = context_->GetSnapshotDir();
-   p += param[1];
+   p /= param[1];
    context_->GetEmulation()->LoadSnapshot(p.string().c_str());
    return true;
 }
@@ -437,13 +441,13 @@ void CommandGenericType::TypeLineOfText(std::string& line)
          }
          else
          {
-            context_->GetEmulation()->GetEngine()->GetKeyboardHandler()->SendScanCode(it, true);
+            context_->GetEmulation()->GetEngine()->GetKeyboardHandler()->KeyAction((it & 0xFF) / 8, (it & 0xFF) % 8, true);
          }
          
       }
       
-      // wait
-      Wait(context_->GetKeyPressDelay());
+      // wait (the delays are in us, Wait counts 4 MHz ticks)
+      Wait(context_->GetKeyPressDelay() * 4);
 
       // unpress the key
       for (auto& it : next_char)
@@ -454,13 +458,18 @@ void CommandGenericType::TypeLineOfText(std::string& line)
          }
          else
          {
-            context_->GetEmulation()->GetEngine()->GetKeyboardHandler()->SendScanCode(it, false);
+            context_->GetEmulation()->GetEngine()->GetKeyboardHandler()->KeyAction((it & 0xFF) / 8, (it & 0xFF) % 8, false);
          }
       }
       
-      // wait again
-      // wait
-      Wait(context_->GetKeyDelay());
+      // wait again : longer after a CR (key_delay, third value)
+      const unsigned int return_key = ScriptCommandFactory::Escape_map_["\\(RET)"];
+      bool cr = false;
+      for (auto& it : next_char)
+      {
+         if (it == return_key || it == '\r' || it == '\n') cr = true;
+      }
+      Wait((cr ? context_->GetKeyDelayCR() : context_->GetKeyDelay()) * 4);
 
       next_char.clear();
       index = GetNextKey(line, index, next_char);
@@ -607,6 +616,8 @@ bool CommandScreenshotDir::Execute(std::vector<std::string>& param)
 bool CommandScreenshot::Execute(std::vector<std::string>& param)
 {
    std::filesystem::path scr_path = context_->GetScreenshotDir() / context_->GetScreenshotName();
+   // CSL : the name has no extension, the emulator adds the one of its image format
+   if (!scr_path.has_extension()) scr_path += ".png";
    context_->GetDisplay()->Screenshot(scr_path.string().c_str());
    return true;
 }
@@ -617,7 +628,7 @@ bool CommandScreenshot::Execute(std::vector<std::string>& param)
 bool CommandSnapshot::Execute(std::vector<std::string>& param)
 {
    std::filesystem::path sn_path = context_->GetSnapshotDir() / context_->GetSnapshotName();
-   context_->GetEmulation()->SaveSnapshot(sn_path.string().c_str());
+   context_->GetEmulation()->SaveSnapshotNow(sn_path.string().c_str());
    return true;
 }
 
