@@ -6,6 +6,19 @@ Next -
    * SDL frontend : new look (Roboto font, colours), toolbar with vector icons, notifications
    * SDL frontend : fix screenshots without a pictures folder (./Screenshots, not ./Sugarbox)
    * SDL frontend : media browser (disk catalogue, RUN a file with a click), recent media, drop a disk on drive A or B
+   * SDL frontend : French interface, drive panel, tape recorder (counter, blocks), virtual CPC keyboard
+   * Peripherals : the 50 pin expansion connector is modelled, devices with their own settings, MF2 button
+   * CPC+ : Sonic GX no longer freezes (one interrupt request per source), its bonus stage is fixed (DMA reads DCSR 2 us after the HSYNC)
+   * CPC+ : an ink written by OUT is taken on the Mode 2 pixel 5 of the us, as on a real 6128 Plus
+   * CPC+ : PPI control port read and port A in input, fixes found with Roudoudou's cartridges
+   * Gate Array : with a CRTC 1, the interrupt reaches the Z80 3 pixels after the HSYNC pin
+   * Tape : input stage of the WAV files
+   * Disk : the loaders (DSK, HFE, .tap) stay inside the buffer they load
+   * Disk : the autorun picks the right program on more disks (CP/M boot disks, empty or unreadable files, decoy catalogues)
+   * Keyboard : a pasted upper case or shifted character is typed with SHIFT pressed first
+   * Faster core (video and monitor), same output
+   * Debug server : joystick command
+   * Fix : a Plus cartridge path written with '\' or '/' loads on every system
 
 v2.2.0 -
    * Add a SDL3 frontend (Windows, Linux). One package per frontend : SugarboxV2Qt and SugarboxV2SDL
@@ -22,6 +35,7 @@ v2.2.0 -
    * Fix : power on no longer leaves the previous picture or colours, sound no longer blocks the emulation
    * Fix : CRTC dialog and debug server, vertical pulse in lines on the CRTC 1
    * Fix : the version given by the release build is used
+   * Thanks to Romain Tisserand (rtissera) : GX4000 console, engine save states, snapshot fixes, cartridge checks, parallel tests, tape recording, PlayCity and Z84C30 fixes
 
 v2.1.1 -
    * Add VS Code debug adapter (DAP) for Z80/Amstrad CPC development: breakpoints, registers, stack, disassembly and memory read/write, launch & attach modes

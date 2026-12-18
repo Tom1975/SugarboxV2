@@ -35,24 +35,32 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 - [ ] DMA sequencer: pauses with 1/2/3 channels, channel 2 interrupt (current model PROVISIONAL). *(measurement:
   P12, P13, PLUSDMA2)*
-- [ ] Disabled Plus tests: `andy`, `asic_after_lock`, `asicppi`, `asicraster`.
+- [x] Disabled Plus tests, all enabled: `andy` and `asicppi` (Plus PPI control port read), `asicraster` (the blue of
+  the photo is the monitor), `asic_after_lock` (photo P39-P41: the ASIC takes an ink written by OUT on the Mode 2
+  pixel 5 of the µs, §9.2.2).
+- [x] Sonic GX (cartridge): the bonus stage after act 1 was displayed corrupted, then the game crashed (DCSR sampled
+  2 µs after the HSYNC rise, measurement P35).
 
 ### Validation with test programs and demos
 
 - [ ] SHAKER pages to compare again with new photos; B1 #01D4 and D1 references to validate. *(measurement)*
+- [ ] HBL.DSK ("17 - Demos test"): check that it runs as on a real CPC, then make it a test (Dumps_Disk).
 - [ ] Demos from "17 - Demos test" (5KB 3, ovl4 on CRTC 2, Highway To Hell, Maxi Micro Meeting): on hold until the way
   to start them from DSK and their real behaviour per CRTC type are known.
 
 ### Tape
 
-- [ ] WAV input stage: the input level of the analogue WAV files (1 V peak, PROVISIONAL); the 464 input chain (the
-  real PPI signal looks like a 700-1500 Hz high-pass, not the 6128 stage). *(measurement)*
-- [ ] Unsupported protections: Ariolasoft, Digital Integration, The Red Arrow (custom musical), Lenslok (Tomahawk).
+- [x] WAV input stage: one input stage, the 6128 EAR input, for every machine. The aim is to read everything a real
+  CPC reads; no protection is known to load on a 464 and not on a 6128 because of the read itself, so the 464 head
+  chain (Q301, C317 high-pass near 500 Hz, IC302 Schmitt trigger) is not modelled. The input level of the analogue
+  WAV files (1 V peak) stays PROVISIONAL: 0.3 to 3 V read the corpus alike.
 
 ### Disk
 
-- [ ] Disk dumps that do not run yet: Contamination, DespotikDesign, Dogfight, OperationThunderbolt, Zaxx.
-- [ ] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi.
+- [x] Disk dumps that did not run: Contamination, DespotikDesign, Dogfight, OperationThunderbolt, Zaxx (UK 6128
+  configuration, SHIFT pressed before a pasted shifted character).
+- [x] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi (CP/M boot disks, empty or
+  unreadable files, decoy catalogues).
 - [ ] DSK loader: memory used by a loaded image is never freed.
 
 ### Expansions
@@ -103,9 +111,16 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
 
 ## 3. Sugarbox (application)
 
-- [ ] After a `-s` script, emulation stays in debug break: a CSL `snapshot` is never written, CSL `disk_insert` has
-  no visible effect. *(to check)*
-- [ ] In debug mode, the wait for a command grows at each pause (100 → 350 ms). *(to check)*
+- [x] After a `-s` script, emulation stayed in debug break: it now goes back to what it was doing (running, or
+  stopped in the debugger). Fixed with it: `snapshot` written at once (and under its `snapshot_name`), `key_output`
+  (press delay never set, delays in µs, escapes such as `\(RET)` typed on the CPC matrix), file names joined to
+  `disk_dir` / `tape_dir` / `snapshot_dir`, `screenshot` with no extension saved as PNG, a line with only a comment.
+- [x] In debug mode, the wait for a command grew at each pause (100 → 350 ms): fixed by the custom speed fix
+  (CPCCore #54); measured again: about 1 ms, the same after 6 pauses.
+- [ ] Two CSL interpreters: the application one (`Sugarbox/Script.cpp`, partial: no `\(KOF)`, no `{...}` groups,
+  no `wait_ssm`, `vsync` option...) and the CPCCore one (`CslScript`, CSL 1.5, used by the tests): the application
+  should use `CslScript`.
+- [ ] Qt screenshot (`CDisplay::Screenshot`): a white band at the top, the picture is cut.
 - [ ] Sound: broken reset / looping sound fix to confirm on a real setup.
 - [ ] Implement a libretro interface so that CPCCore can be added as a libretro core (RetroArch and other
   frontends): video, audio, input, media loading, saved states.

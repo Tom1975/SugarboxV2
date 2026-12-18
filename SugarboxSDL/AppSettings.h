@@ -28,6 +28,8 @@ public:
    float volume = 1.0f;
    bool mute = false;
    bool autoload = true;
+   // Language of the interface : "en", "fr", empty : the language of the system
+   std::string language;
    // Empty : Pictures/Sugarbox
    std::string screenshot_dir;
    // Media loaded, the newest first (kRecentMedia at most)

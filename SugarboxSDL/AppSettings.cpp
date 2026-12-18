@@ -112,6 +112,7 @@ void AppSettings::Load(const char* ini_file)
    volume = ini.Int(kSection, "Volume", static_cast<int>(volume * 100.0f + 0.5f)) / 100.0f;
    mute = ini.Bool(kSection, "Mute", mute);
    autoload = ini.Bool(kSection, "Autoload", autoload);
+   language = ini.String(kSection, "Language", language);
    screenshot_dir = ini.String(kSection, "ScreenshotDir", screenshot_dir);
    recent_media.clear();
    for (int index = 1; index <= kRecentMedia; index++)
@@ -167,6 +168,7 @@ bool AppSettings::Save(const char* ini_file) const
    set_int(kSection, "Volume", static_cast<int>(volume * 100.0f + 0.5f));
    set_int(kSection, "Mute", mute);
    set_int(kSection, "Autoload", autoload);
+   set(kSection, "Language", language);
    set(kSection, "ScreenshotDir", screenshot_dir);
    for (int index = 1; index <= kRecentMedia; index++)
    {

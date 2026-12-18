@@ -17,7 +17,7 @@ The binary is named `Sugarbox` in both packages.
 
 ## Table of contents
 
-- [What's new in 2.2](#whats-new-in-22)
+- [What's new](#whats-new)
 - [Install](#install)
 - [Build](#build)
 - [Usage](#usage)
@@ -29,24 +29,18 @@ The binary is named `Sugarbox` in both packages.
 
 ---
 
-## What's new in 2.2
+## What's new
 
-- **SugarboxV2SDL**: a new SDL3 frontend (settings window, gamepads, scaling, display shaders, debugger windows).
-  Each frontend has its own package.
-- **CRTC emulation reworked** for the five types (0 to 4), following the *Amstrad CPC CRTC Compendium* and checked
-  against SHAKER screens photographed on real machines.
-- **Gate Array, interrupts and I/O**: inks, mode changes, VSYNC and INT timings, PAL and bus conflicts.
-- **CPC+ / GX4000**: GX4000 console support in the core, ASIC DMA sequencer, stricter cartridge loading.
-- **CTM644 monitor model**: the horizontal AFC follows the sync pulses.
-- **Tape**: new input model and drive start-up; Speedlock loaders fixed.
-- **Disk**: FDC status and FORMAT fixes.
-- **G-Sync mode**: frames paced on the display, sound resampled to follow.
-- **Snapshots**: the real CPC type is saved, CRTC and PSG states fixed.
-- **Reliability**: invalid debug requests no longer close the emulator; CSL escape keys, `reset soft` and freezes fixed;
-  power on no longer leaves the previous picture or colours; sound no longer blocks the emulation.
+Next version (`develop` branch):
 
-Some behaviours are deduced from measures and not proven yet: see
-[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md).
+- display shaders in the SDL frontend: CRT monitor, scanlines, mask, curvature, phosphor persistence;
+- a reworked SDL frontend: new look, media browser, drive panel, tape recorder, virtual keyboard;
+- the expansion connector and its peripherals;
+- CPC+ fixes (Sonic GX), faster core.
+
+2.2: SDL3 frontend, CRTC reworked for the five types, CTM644 monitor model, GX4000, G-Sync mode.
+
+Every change, version by version: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -165,6 +159,11 @@ The media browser (folder button of the toolbar, or File > Media browser) shows 
 loaded; for a disk it shows its catalogue: a click on a file inserts the disk in drive A and runs the file. A disk
 file dropped on the button of drive A or B of the toolbar goes to that drive (elsewhere on the window: drive A).
 File > Recent media reloads one of the last 12 media.
+A click on the light of a drive in the status bar opens its panel (head position, write protection, disk menu);
+the tape recorder (Tape menu, tape button or tape counter) shows the counter, the keys and the blocks of the tape,
+a click on a block or on the bar winds the tape there. The CPC keyboard (Control menu or toolbar) is drawn with
+the characters of the keyboard of the machine (AZERTY, QWERTY...). The interface is in English or in French
+(Settings > Emulator > Language; by default the language of the system).
 
 | Key | Action |
 |-----|--------|
@@ -245,43 +244,44 @@ Devices are plugged from **Peripherals** (Qt) or **Machine > Peripherals** (SDL)
 debug server (`listDevices`, `plugDevice`). Each device shows its own settings and buttons. Design notes:
 [docs/PERIPHERALS.md](docs/PERIPHERALS.md).
 
-Status: ✅ emulated · ⚠️ emulated, with limits or with a behaviour not yet confirmed on real hardware · ❌ not emulated.
+Status: ✅ works (the remarks list details still to confirm on real hardware; they rarely change what software
+sees) · ⚠️ partly emulated: some features of the device are missing · ❌ not emulated.
 The `Pnn` references are the open questions of
 [the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md) (section 1 bis).
 
 ### Expansion connector
 
-| Device | Status | Limits |
+| Device | Status | Remarks |
 |--------|--------|--------|
-| Connector (chain of cards, ROMDIS / RAMDIS, /INT, /NMI, /RESET, LPEN, SOUND) | ⚠️ | /WAIT stretches I/O cycles only; /BUSRQ, /RFSH and the /M1 of every instruction not seen by the cards; memory windows of 16 KB (P22) |
-| PlayCity | ⚠️ | Z84C30: the "in service" state of a channel until RETI not modelled (P14) |
-| Multiface II | ⚠️ | RAMDIS on writes, "invisible" mode and decoding not confirmed (P15) |
-| ROM board (16 sockets) and ROM boards from definition files | ⚠️ | Bits of the ROM number decoded not confirmed (P21); one definition per real board still to write |
-| RAM expansions from definition files (dk'tronics style) | ⚠️ | Pages per configuration, c3 on a 464, 4 MB schemes not confirmed (P23); X-Mem, Silicon Disc, Vortex not modelled |
-| Albireo 2.0 (CH376: microSD, USB key, USB mouse) | ⚠️ | Values the WCH data sheets do not give (P24, P26); UART of the 1.x boards not modelled |
+| Connector (chain of cards, ROMDIS / RAMDIS, /INT, /NMI, /RESET, LPEN, SOUND) | ✅ | /WAIT stretches I/O cycles only; /BUSRQ, /RFSH and the /M1 of every instruction not seen by the cards; memory windows of 16 KB (P22) |
+| PlayCity | ✅ | Z84C30: the "in service" state of a channel until RETI not modelled (P14) |
+| Multiface II | ✅ | RAMDIS on writes, "invisible" mode and decoding not confirmed (P15) |
+| ROM board (16 sockets) and ROM boards from definition files | ✅ | Bits of the ROM number decoded not confirmed (P21); one definition per real board still to write |
+| RAM expansions from definition files (dk'tronics style) | ✅ | Pages per configuration, c3 on a 464, 4 MB schemes not confirmed (P23); X-Mem, Silicon Disc, Vortex not modelled |
+| Albireo 2.0 (CH376: microSD, USB key, USB mouse) | ✅ | Values the WCH data sheets do not give (P24, P26); UART of the 1.x boards not modelled |
 | M4 Board (microSD, ROM slots, DSK as folders, hack menu, WiFi) | ⚠️ | No web interface, network on 127.0.0.1 only, no cartridges or C_NMI; holds /WAIT where the board uses /BUSRQ (P25) |
 | Amstrad SSA-1 / DK'tronics speech synthesiser (SP0256-AL2) | ⚠️ | Needs the SP0256-AL2 ROM (not supplied); the wait before an allophone in standby, the 7-bit output and the board filter not modelled (P27) |
-| HackIt / Le Hackeur | ⚠️ | ROM number decoding and default number not confirmed (P28) |
+| HackIt / Le Hackeur | ✅ | ROM number decoding and default number not confirmed (P28) |
 | SYMBiFACE II (IDE, DS12885 clock, PS/2 mouse, 512 KB RAM) | ⚠️ | Rewritable ROM not modelled; raw disk images only (no .hdf); clock RAM not kept between sessions; board documentation not read yet (P29) |
 | DK'tronics light pen | ⚠️ | Pen button not modelled; latch timing per CRTC type not confirmed (P19) |
-| Magnum Phaser | ⚠️ | Trigger and sensor combination not confirmed (P20) |
+| Magnum Phaser | ✅ | Trigger and sensor combination not confirmed (P20) |
 
 ### Printer port
 
-| Device | Status | Limits |
+| Device | Status | Remarks |
 |--------|--------|--------|
-| Printer port (7 bits, /STROBE, BUSY) | ⚠️ | Latch at reset not confirmed (P16); the 8-bit port of the 6128 Plus not modelled |
-| DMP 2000 (text or PDF output) | ⚠️ | No top needle in graphics (7-bit port); the page in progress is not kept in saved states |
-| Digiblaster (v3) | ⚠️ | Absolute level against the PSG not confirmed (P16); the v1 board (diodes) not modelled |
+| Printer port (7 bits, /STROBE, BUSY) | ✅ | Latch at reset not confirmed (P16); the 8-bit port of the 6128 Plus not modelled |
+| DMP 2000 (text or PDF output) | ✅ | No top needle in graphics (7-bit port); the page in progress is not kept in saved states |
+| Digiblaster (v3) | ✅ | Absolute level against the PSG not confirmed (P16); the v1 board (diodes) not modelled |
 
 ### Joystick port and AUX socket
 
-| Device | Status | Limits |
+| Device | Status | Remarks |
 |--------|--------|--------|
 | Joysticks (COM1, COM2), host gamepads | ✅ | |
-| AMX Mouse | ⚠️ | Pulse rate and button bits from MAME, not confirmed (P18) |
-| West Phaser, Gunstick | ⚠️ | Sensor pulse length not confirmed (P20) |
-| Trojan Light Phazer (AUX socket of the Plus) | ⚠️ | AUX pin 2 uncertain (P20) |
+| AMX Mouse | ✅ | Pulse rate and button bits from MAME, not confirmed (P18) |
+| West Phaser, Gunstick | ✅ | Sensor pulse length not confirmed (P20) |
+| Trojan Light Phazer (AUX socket of the Plus) | ✅ | AUX pin 2 uncertain (P20) |
 
 ### Not emulated
 
@@ -296,6 +296,8 @@ interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digi
 The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore). Its tests cover the CRTC Compendium chapter by
 chapter, 163 disk and tape images, and the SHAKER 2.7 modules on CRTC 0 to 4. Remaining differences are listed in
 [COMPENDIUM_TESTS.md](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/COMPENDIUM_TESTS.md).
+Some behaviours are deduced from measures and not proven yet: see
+[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md).
 
 ---
 
@@ -304,3 +306,6 @@ chapter, 163 disk and tape images, and the SHAKER 2.7 modules on CRTC 0 to 4. Re
 - **Longshot (Serge Querné)** / [Logon System](http://www.logonsystem.eu): *Amstrad CPC CRTC Compendium*
   (CC BY-NC-ND 4.0) and [SHAKER](https://shaker.logonsystem.eu)
 - Sugarbox logo by **Barjack**
+- **Romain Tisserand** ([rtissera](https://github.com/rtissera)): GX4000 console, engine save states, snapshot
+  fixes (real CPC type, CRTC and PSG state, .SNA in memory), cartridge loading checks, parallel tests, tape recording
+  and PlayCity / Z84C30 fixes in CPCCore

@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "Translate.h"
 #include "UiFont.h"
 
 namespace
@@ -152,6 +153,31 @@ void UiStyle::DrawIcon(ImDrawList* draw, Icon icon, ImVec2 origin, float size, I
       draw->AddTriangleFilled(p(0.12f, 0.22f), p(0.12f, 0.78f), p(0.50f, 0.50f), colour);
       draw->AddTriangleFilled(p(0.50f, 0.22f), p(0.50f, 0.78f), p(0.88f, 0.50f), colour);
       break;
+   case Icon::Rewind:
+      draw->AddTriangleFilled(p(0.88f, 0.22f), p(0.88f, 0.78f), p(0.50f, 0.50f), colour);
+      draw->AddTriangleFilled(p(0.50f, 0.22f), p(0.50f, 0.78f), p(0.12f, 0.50f), colour);
+      break;
+   case Icon::Record:
+      draw->AddCircleFilled(p(0.5f, 0.5f), size * 0.28f, IM_COL32(0xE0, 0x40, 0x40, (colour >> IM_COL32_A_SHIFT) & 0xFF), 20);
+      break;
+   case Icon::Eject:
+      draw->AddTriangleFilled(p(0.5f, 0.16f), p(0.84f, 0.56f), p(0.16f, 0.56f), colour);
+      draw->AddRectFilled(p(0.16f, 0.68f), p(0.84f, 0.82f), colour);
+      break;
+   case Icon::Keyboard:
+   {
+      draw->AddRect(p(0.04f, 0.24f), p(0.96f, 0.80f), colour, size * 0.06f, 0, line);
+      for (int row = 0; row < 2; row++)
+      {
+         for (int column = 0; column < 5; column++)
+         {
+            const float x = 0.16f + column * 0.15f, y = 0.36f + row * 0.14f;
+            draw->AddRectFilled(p(x, y), p(x + 0.09f, y + 0.08f), colour);
+         }
+      }
+      draw->AddRectFilled(p(0.28f, 0.64f), p(0.72f, 0.71f), colour);
+      break;
+   }
    case Icon::Disk:
       // 3 inch disk : the case, its shutter and its label
       draw->PathLineTo(p(0.14f, 0.12f));
@@ -296,7 +322,7 @@ bool UiStyle::IconButton(const char* id, Icon icon, const char* tooltip, bool en
       draw->AddCircleFilled(centre, font_size * 0.62f, ImGui::GetColorU32(ImGuiCol_MenuBarBg));
       draw->AddText(ImGui::GetFont(), font_size, ImVec2(centre.x - text.x * 0.5f, centre.y - text.y * 0.5f), colour, badge);
    }
-   if (hovered && tooltip != nullptr) ImGui::SetTooltip("%s", tooltip);
+   if (hovered && tooltip != nullptr) ImGui::SetTooltip("%s", Tr(tooltip));
    return clicked && enabled;
 }
 

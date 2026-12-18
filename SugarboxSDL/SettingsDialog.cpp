@@ -5,6 +5,8 @@
 
 #include "imgui.h"
 
+#include "Translate.h"
+
 #include "ConfigurationManager.h"
 #include "SettingsList.h"
 
@@ -79,14 +81,14 @@ namespace
       const char* current = "?";
       for (const auto& choice : choices)
       {
-         if (choice.value == value) current = choice.label;
+         if (choice.value == value) current = Tr(choice.label);
       }
       bool changed = false;
       if (ImGui::BeginCombo(id, current))
       {
          for (const auto& choice : choices)
          {
-            if (ImGui::Selectable(choice.label, choice.value == value) && choice.value != value)
+            if (ImGui::Selectable(Tr(choice.label), choice.value == value) && choice.value != value)
             {
                value = choice.value;
                changed = true;
@@ -112,7 +114,7 @@ namespace
    void Label(const char* text)
    {
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(text);
+      ImGui::TextUnformatted(Tr(text));
       ImGui::SameLine(ImGui::GetFontSize() * 10.0f);
       ImGui::SetNextItemWidth(-FLT_MIN);
    }
@@ -261,7 +263,8 @@ void SettingsDialog::Draw()
    }
    ImGui::SetNextWindowSize(ImVec2(font * 46.0f, font * 30.0f), ImGuiCond_FirstUseEver);
    has_focus_ = false;
-   if (!ImGui::Begin("Settings", &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
+   const std::string title = std::string(Tr("Settings")) + "###settings";
+   if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
    {
       ImGui::End();
       return;
@@ -274,22 +277,22 @@ void SettingsDialog::Draw()
    {
       if (ImGui::BeginTabBar("##settings"))
       {
-         if (ImGui::BeginTabItem("Machine"))
+         if (ImGui::BeginTabItem(Tr("Machine")))
          {
             DrawMachineTab();
             ImGui::EndTabItem();
          }
-         if (ImGui::BeginTabItem("Emulator"))
+         if (ImGui::BeginTabItem(Tr("Emulator")))
          {
             DrawEmulatorTab();
             ImGui::EndTabItem();
          }
-         if (ImGui::BeginTabItem("Display"))
+         if (ImGui::BeginTabItem(Tr("Display")))
          {
             DrawDisplayTab();
             ImGui::EndTabItem();
          }
-         if (ImGui::BeginTabItem("Input"))
+         if (ImGui::BeginTabItem(Tr("Input")))
          {
             DrawInputTab();
             ImGui::EndTabItem();
@@ -302,15 +305,15 @@ void SettingsDialog::Draw()
    ImGui::Separator();
    const float button_width = font * 6.0f;
    ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - button_width * 3.0f - ImGui::GetStyle().ItemSpacing.x * 2.0f);
-   if (ImGui::Button("OK", ImVec2(button_width, 0.0f)))
+   if (ImGui::Button(Tr("OK"), ImVec2(button_width, 0.0f)))
    {
       Apply();
       open_ = false;
    }
    ImGui::SameLine();
-   if (ImGui::Button("Apply", ImVec2(button_width, 0.0f))) Apply();
+   if (ImGui::Button(Tr("Apply"), ImVec2(button_width, 0.0f))) Apply();
    ImGui::SameLine();
-   if (ImGui::Button("Cancel", ImVec2(button_width, 0.0f)) || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)))
+   if (ImGui::Button(Tr("Cancel"), ImVec2(button_width, 0.0f)) || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)))
    {
       if (ConfirmDiscardMachine()) open_ = false;
    }
@@ -331,12 +334,33 @@ void SettingsDialog::DrawEmulatorTab()
    const float label_width = ImGui::GetFontSize() * 12.0f;
    auto label = [&](const char* text) {
       ImGui::AlignTextToFramePadding();
-      ImGui::TextUnformatted(text);
+      ImGui::TextUnformatted(Tr(text));
       ImGui::SameLine(label_width);
       ImGui::SetNextItemWidth(-FLT_MIN);
    };
 
-   ImGui::SeparatorText("Startup");
+   ImGui::SeparatorText(Tr("Interface"));
+   label("Language");
+   {
+      const Translate::Language system = Translate::SystemLanguage();
+      const std::string system_name = TrFormat("System (%s)", Translate::LanguageName(system));
+      const char* current = edited_.language.empty() ? system_name.c_str() : Translate::LanguageName(Translate::FromCode(edited_.language));
+      if (ImGui::BeginCombo("##language", current))
+      {
+         if (ImGui::Selectable(system_name.c_str(), edited_.language.empty())) edited_.language.clear();
+         for (int language = 0; language < Translate::LANGUAGE_COUNT; language++)
+         {
+            const Translate::Language value = static_cast<Translate::Language>(language);
+            if (ImGui::Selectable(Translate::LanguageName(value), edited_.language == Translate::LanguageCode(value)))
+            {
+               edited_.language = Translate::LanguageCode(value);
+            }
+         }
+         ImGui::EndCombo();
+      }
+   }
+
+   ImGui::SeparatorText(Tr("Startup"));
 
    // Machine : the machines of the CONF directory
    SettingsList* machines = host_->GetMachines();
@@ -369,17 +393,17 @@ void SettingsDialog::DrawEmulatorTab()
    }
 
    // Speed
-   const char* speed_label = kSpeeds[0].label;
+   const char* speed_label = Tr(kSpeeds[0].label);
    for (const auto& choice : kSpeeds)
    {
-      if (choice.limit == edited_.limit_speed) speed_label = choice.label;
+      if (choice.limit == edited_.limit_speed) speed_label = Tr(choice.label);
    }
    label("Speed");
    if (ImGui::BeginCombo("##speed", speed_label))
    {
       for (const auto& choice : kSpeeds)
       {
-         if (ImGui::Selectable(choice.label, choice.limit == edited_.limit_speed)) edited_.limit_speed = choice.limit;
+         if (ImGui::Selectable(Tr(choice.label), choice.limit == edited_.limit_speed)) edited_.limit_speed = choice.limit;
       }
       ImGui::EndCombo();
    }
@@ -388,20 +412,20 @@ void SettingsDialog::DrawEmulatorTab()
       label("Percentage");
       ImGui::SliderInt("##percent", &edited_.speed, 10, 1000, "%d %%", ImGuiSliderFlags_AlwaysClamp);
    }
-   ImGui::TextDisabled("The command line option --speed takes precedence.");
+   ImGui::TextDisabled("%s", Tr("The command line option --speed takes precedence."));
 
-   ImGui::Checkbox("Insert again the disks left in the drives", &edited_.reload_disks);
+   ImGui::Checkbox(Tr("Insert again the disks left in the drives"), &edited_.reload_disks);
 
-   ImGui::SeparatorText("Sound");
+   ImGui::SeparatorText(Tr("Sound"));
    int volume = static_cast<int>(edited_.volume * 100.0f + 0.5f);
    label("Volume");
    if (ImGui::SliderInt("##volume", &volume, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp)) edited_.volume = volume / 100.0f;
-   ImGui::Checkbox("Mute", &edited_.mute);
+   ImGui::Checkbox(Tr("Mute"), &edited_.mute);
 
-   ImGui::SeparatorText("Media");
-   ImGui::Checkbox("Autoload (run the program of an inserted disk)", &edited_.autoload);
+   ImGui::SeparatorText(Tr("Media"));
+   ImGui::Checkbox(Tr("Autoload (run the program of an inserted disk)"), &edited_.autoload);
 
-   ImGui::SeparatorText("Screenshots");
+   ImGui::SeparatorText(Tr("Screenshots"));
    label("Folder");
    const float browse_width = ImGui::GetFontSize() * 5.0f;
    const std::string folder = edited_.GetScreenshotFolder();
@@ -413,12 +437,12 @@ void SettingsDialog::DrawEmulatorTab()
       edited_.screenshot_dir = buffer;
    }
    ImGui::SameLine();
-   if (ImGui::Button("Browse...", ImVec2(browse_width, 0.0f)))
+   if (ImGui::Button(Tr("Browse..."), ImVec2(browse_width, 0.0f)))
    {
       ShowPathDialog(PATH_SCREENSHOT_FOLDER, folder.c_str());
    }
    ImGui::SameLine();
-   if (ImGui::Button("Default", ImVec2(browse_width, 0.0f))) edited_.screenshot_dir.clear();
+   if (ImGui::Button(Tr("Default"), ImVec2(browse_width, 0.0f))) edited_.screenshot_dir.clear();
 }
 
 ///////////////////////////////////////////////////
@@ -426,7 +450,7 @@ void SettingsDialog::DrawEmulatorTab()
 
 void SettingsDialog::DrawDisplayTab()
 {
-   ImGui::SeparatorText("Image");
+   ImGui::SeparatorText(Tr("Image"));
    static const Choice scalings[] = {
       { AppSettings::SCALE_FIT, "Fit the window, proportions kept" },
       { AppSettings::SCALE_INTEGER, "Whole multiples only (sharp pixels)" },
@@ -443,18 +467,18 @@ void SettingsDialog::DrawDisplayTab()
 
    DrawShaderSettings();
 
-   ImGui::SeparatorText("Window");
-   ImGui::Checkbox("Start in full screen", &edited_.start_full_screen);
-   ImGui::Checkbox("Toolbar", &edited_.show_toolbar);
-   ImGui::Checkbox("Status bar", &edited_.show_status_bar);
-   ImGui::TextDisabled("The size and the position of the window are kept at exit.");
+   ImGui::SeparatorText(Tr("Window"));
+   ImGui::Checkbox(Tr("Start in full screen"), &edited_.start_full_screen);
+   ImGui::Checkbox(Tr("Toolbar"), &edited_.show_toolbar);
+   ImGui::Checkbox(Tr("Status bar"), &edited_.show_status_bar);
+   ImGui::TextDisabled("%s", Tr("The size and the position of the window are kept at exit."));
 }
 
 // Display shaders : a preset, or each value (which makes the preset Custom). Previewed on the screen at once.
 void SettingsDialog::DrawShaderSettings()
 {
    ShaderSettings& shader = edited_.shader;
-   ImGui::SeparatorText("Monitor");
+   ImGui::SeparatorText(Tr("Monitor"));
    Label("Preset");
    if (ImGui::BeginCombo("##preset", ShaderSettings::PresetName(shader.preset)))
    {
@@ -477,10 +501,10 @@ void SettingsDialog::DrawShaderSettings()
    };
    auto slider_float = [&](const char* label, const char* id, float& value, float low, float high, const char* format) {
       Label(label);
-      changed |= ImGui::SliderFloat(id, &value, low, high, format, ImGuiSliderFlags_AlwaysClamp);
+      changed |= ImGui::SliderFloat(id, &value, low, high, Tr(format), ImGuiSliderFlags_AlwaysClamp);
    };
 
-   if (ImGui::CollapsingHeader("Beam"))
+   if (ImGui::CollapsingHeader(Tr("Beam")))
    {
       static const Choice beams[] = {
          { ShaderSettings::BEAM_PIXELS, "Pixel lines (each line a band)" },
@@ -508,7 +532,7 @@ void SettingsDialog::DrawShaderSettings()
       slider_float("Blue X", "##blue_x", shader.blue_x, -2.0f, 2.0f, "%.2f pixel");
       slider_float("Blue Y", "##blue_y", shader.blue_y, -1.0f, 1.0f, "%.2f line");
    }
-   if (ImGui::CollapsingHeader("Tube"))
+   if (ImGui::CollapsingHeader(Tr("Tube")))
    {
       static const Choice masks[] = {
          { ShaderSettings::MASK_NONE, "None" },
@@ -534,9 +558,9 @@ void SettingsDialog::DrawShaderSettings()
       Label("Monochrome");
       changed |= ImGui::Checkbox("##monochrome", &shader.monochrome);
       ImGui::SameLine();
-      ImGui::TextDisabled("green phosphor (GT65)");
+      ImGui::TextDisabled("%s", Tr("green phosphor (GT65)"));
    }
-   if (ImGui::CollapsingHeader("Light"))
+   if (ImGui::CollapsingHeader(Tr("Light")))
    {
       slider_float("Tube gamma", "##crt_gamma", shader.crt_gamma, 1.0f, 3.0f, "%.2f");
       slider_float("Screen gamma", "##display_gamma", shader.display_gamma, 1.0f, 3.0f, "%.2f");
@@ -563,12 +587,12 @@ void SettingsDialog::DrawInputTab()
    {
       AppSettings::Joystick& joystick = edited_.joysticks[joy];
       ImGui::PushID(joy);
-      ImGui::SeparatorText(joy == 0 ? "CPC joystick 1" : "CPC joystick 2");
+      ImGui::SeparatorText(joy == 0 ? Tr("CPC joystick 1") : Tr("CPC joystick 2"));
       if (joy == 1)
       {
          // Its switches are on COM2 (keyboard row 6) : only when a second joystick is plugged
-         ImGui::TextDisabled("Used when a second joystick is plugged (Machine > Peripherals).");
-         ImGui::TextDisabled("As on the real CPC, it types the keys 6, 5, R, T, G, F, B and V.");
+         ImGui::TextDisabled("%s", Tr("Used when a second joystick is plugged (Machine > Peripherals)."));
+         ImGui::TextDisabled("%s", Tr("As on the real CPC, it types the keys 6, 5, R, T, G, F, B and V."));
       }
 
       int source = joystick.source;
@@ -578,33 +602,33 @@ void SettingsDialog::DrawInputTab()
       if (joystick.source == AppSettings::JOY_GAMEPAD)
       {
          Label("Gamepad");
-         const char* current = joystick.gamepad.empty() ? "First gamepad plugged in" : joystick.gamepad.c_str();
+         const char* current = joystick.gamepad.empty() ? Tr("First gamepad plugged in") : joystick.gamepad.c_str();
          if (ImGui::BeginCombo("##gamepad", current))
          {
-            if (ImGui::Selectable("First gamepad plugged in", joystick.gamepad.empty())) joystick.gamepad.clear();
+            if (ImGui::Selectable(Tr("First gamepad plugged in"), joystick.gamepad.empty())) joystick.gamepad.clear();
             for (const auto& name : gamepads)
             {
                if (ImGui::Selectable(name.c_str(), name == joystick.gamepad)) joystick.gamepad = name;
             }
             ImGui::EndCombo();
          }
-         if (gamepads.empty()) ImGui::TextDisabled("No gamepad plugged in.");
+         if (gamepads.empty()) ImGui::TextDisabled("%s", Tr("No gamepad plugged in."));
          else if (!joystick.gamepad.empty() && std::find(gamepads.begin(), gamepads.end(), joystick.gamepad) == gamepads.end())
          {
-            ImGui::TextDisabled("This gamepad is not plugged in.");
+            ImGui::TextDisabled("%s", Tr("This gamepad is not plugged in."));
          }
-         ImGui::TextDisabled("D-pad or left stick ; A / X : fire 1 ; B / Y : fire 2.");
+         ImGui::TextDisabled("%s", Tr("D-pad or left stick ; A / X : fire 1 ; B / Y : fire 2."));
       }
       else if (joystick.source == AppSettings::JOY_KEYBOARD)
       {
-         ImGui::TextDisabled("These keys no longer go to the CPC keyboard.");
+         ImGui::TextDisabled("%s", Tr("These keys no longer go to the CPC keyboard."));
          for (int key = 0; key < AppSettings::KEY_COUNT; key++)
          {
             ImGui::PushID(key);
             Label(key_labels[key]);
             const bool waiting = capture_joystick_ == joy && capture_key_ == key;
             const char* name = SDL_GetScancodeName(joystick.keys[key]);
-            if (ImGui::Button(waiting ? "Press a key (Escape : cancel)" : (name[0] != 0 ? name : "?"), ImVec2(ImGui::GetFontSize() * 16.0f, 0.0f)))
+            if (ImGui::Button(waiting ? Tr("Press a key (Escape : cancel)") : (name[0] != 0 ? name : "?"), ImVec2(ImGui::GetFontSize() * 16.0f, 0.0f)))
             {
                capture_joystick_ = joy;
                capture_key_ = key;
@@ -615,8 +639,8 @@ void SettingsDialog::DrawInputTab()
       ImGui::PopID();
    }
 
-   ImGui::SeparatorText("Shortcuts");
-   ImGui::TextUnformatted("Alt+Enter : full screen\nF12 : screenshot");
+   ImGui::SeparatorText(Tr("Shortcuts"));
+   ImGui::TextUnformatted(Tr("Alt+Enter : full screen\nF12 : screenshot"));
 }
 
 ///////////////////////////////////////////////////
@@ -665,8 +689,8 @@ void SettingsDialog::SelectMachine(const std::string& path)
 bool SettingsDialog::ConfirmDiscardMachine()
 {
    if (!machine_dirty_ || !machine_) return true;
-   if (!Ask((std::string("The machine \"") + machine_->GetShortDescription() + "\" was changed.\nDiscard the changes ?").c_str(),
-      "Discard", "Keep"))
+   if (!Ask(TrFormat("The machine \"%s\" was changed.\nDiscard the changes ?", machine_->GetShortDescription()).c_str(),
+      Tr("Discard"), Tr("Keep")))
    {
       return false;
    }
@@ -680,7 +704,7 @@ bool SettingsDialog::SaveMachine()
    const std::string path = machine_->GetFilePath();
    if (!machine_->Save())
    {
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sugarbox", ("The machine could not be saved :\n" + path).c_str(), window_);
+      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sugarbox", TrFormat("The machine could not be saved :\n%s", path.c_str()).c_str(), window_);
       return false;
    }
    machine_dirty_ = false;
@@ -688,7 +712,7 @@ bool SettingsDialog::SaveMachine()
    host_->ReloadMachines();
    SelectMachine(path);
 
-   if (running && Ask("This machine is the one running.\nRestart it now with the new settings ?", "Restart", "Later"))
+   if (running && Ask(Tr("This machine is the one running.\nRestart it now with the new settings ?"), Tr("Restart"), Tr("Later")))
    {
       host_->ChangeMachine(path);
    }
@@ -702,12 +726,12 @@ void SettingsDialog::DuplicateMachine(const std::string& name)
    std::error_code error;
    if (file.empty())
    {
-      new_name_error_ = "Type a name.";
+      new_name_error_ = Tr("Type a name.");
       return;
    }
    if (std::filesystem::exists(path, error))
    {
-      new_name_error_ = path.generic_string() + " already exists.";
+      new_name_error_ = TrFormat("%s already exists.", path.generic_string().c_str());
       return;
    }
 
@@ -715,7 +739,7 @@ void SettingsDialog::DuplicateMachine(const std::string& name)
    copy.SetShortDescription(name.c_str());
    if (!copy.Save(path.generic_string().c_str()))
    {
-      new_name_error_ = "The file could not be written.";
+      new_name_error_ = Tr("The file could not be written.");
       return;
    }
    new_name_error_.clear();
@@ -730,11 +754,11 @@ void SettingsDialog::DeleteMachine()
    if (host_->IsCurrentMachine(*machine_))
    {
       SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Sugarbox",
-         "This machine is the one running : choose another one in the Machine menu first.", window_);
+         Tr("This machine is the one running : choose another one in the Machine menu first."), window_);
       return;
    }
    const std::string path = machine_->GetFilePath();
-   if (!Ask((std::string("Delete the machine \"") + machine_->GetShortDescription() + "\" ?\n" + path).c_str(), "Delete", "Cancel"))
+   if (!Ask(TrFormat("Delete the machine \"%s\" ?\n%s", machine_->GetShortDescription(), path.c_str()).c_str(), Tr("Delete"), Tr("Cancel")))
    {
       return;
    }
@@ -742,7 +766,7 @@ void SettingsDialog::DeleteMachine()
    std::filesystem::remove(std::filesystem::u8path(path), error);
    if (error)
    {
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sugarbox", ("The file could not be deleted :\n" + path).c_str(), window_);
+      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sugarbox", TrFormat("The file could not be deleted :\n%s", path.c_str()).c_str(), window_);
       return;
    }
    machine_.reset();
@@ -765,7 +789,7 @@ void SettingsDialog::DrawMachineTab()
          const bool selected = machine_ && SameFile(machine->GetFilePath(), machine_->GetFilePath());
          std::string label = machine->GetShortDescription();
          if (label.empty()) label = std::filesystem::u8path(machine->GetFilePath()).stem().u8string();
-         if (host_->IsCurrentMachine(*machine)) label += "  (running)";
+         if (host_->IsCurrentMachine(*machine)) label += Tr("  (running)");
          ImGui::PushID(static_cast<int>(i));
          if (ImGui::Selectable(label.c_str(), selected) && !selected && ConfirmDiscardMachine())
          {
@@ -780,7 +804,7 @@ void SettingsDialog::DrawMachineTab()
    if (ImGui::BeginChild("##machine"))
    {
       if (machine_) DrawMachineDetail();
-      else ImGui::TextDisabled("Select a machine.");
+      else ImGui::TextDisabled("%s", Tr("Select a machine."));
    }
    ImGui::EndChild();
 }
@@ -793,39 +817,39 @@ void SettingsDialog::DrawMachineDetail()
 
    // Actions
    ImGui::BeginDisabled(!machine_dirty_);
-   if (ImGui::Button("Save")) SaveMachine();
+   if (ImGui::Button(Tr("Save"))) SaveMachine();
    ImGui::SameLine();
-   if (ImGui::Button("Revert")) SelectMachine(machine.GetFilePath());
+   if (ImGui::Button(Tr("Revert"))) SelectMachine(machine.GetFilePath());
    ImGui::EndDisabled();
    if (!machine_) return;
    ImGui::SameLine();
-   if (ImGui::Button("Duplicate..."))
+   if (ImGui::Button(Tr("Duplicate...")))
    {
-      SDL_snprintf(new_name_, sizeof(new_name_), "%s copy", machine.GetShortDescription());
+      SDL_snprintf(new_name_, sizeof(new_name_), "%s", TrFormat("%s copy", machine.GetShortDescription()).c_str());
       new_name_error_.clear();
-      ImGui::OpenPopup("Duplicate machine");
+      ImGui::OpenPopup(Tr("Duplicate machine"));
    }
    ImGui::SameLine();
-   if (ImGui::Button("Delete...")) DeleteMachine();
+   if (ImGui::Button(Tr("Delete..."))) DeleteMachine();
    if (!machine_) return;
 
-   if (ImGui::BeginPopupModal("Duplicate machine", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+   if (ImGui::BeginPopupModal(Tr("Duplicate machine"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
    {
-      ImGui::TextUnformatted("Name of the new machine :");
+      ImGui::TextUnformatted(Tr("Name of the new machine :"));
       ImGui::SetNextItemWidth(font * 20.0f);
       if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
       const bool enter = ImGui::InputText("##name", new_name_, sizeof(new_name_), ImGuiInputTextFlags_EnterReturnsTrue);
-      ImGui::TextDisabled("File : CONF/%s.cfg", FileNameFrom(new_name_).c_str());
+      ImGui::TextDisabled(Tr("File : CONF/%s.cfg"), FileNameFrom(new_name_).c_str());
       if (!new_name_error_.empty()) ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", new_name_error_.c_str());
-      if (ImGui::Button("Create") || enter) DuplicateMachine(new_name_);
+      if (ImGui::Button(Tr("Create")) || enter) DuplicateMachine(new_name_);
       ImGui::SameLine();
-      if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+      if (ImGui::Button(Tr("Cancel"))) ImGui::CloseCurrentPopup();
       ImGui::EndPopup();
    }
 
    ImGui::TextDisabled("%s", machine.GetFilePath());
 
-   ImGui::SeparatorText("Description");
+   ImGui::SeparatorText(Tr("Description"));
    SDL_strlcpy(buffer, machine.GetShortDescription(), sizeof(buffer));
    Label("Name");
    if (ImGui::InputText("##short", buffer, sizeof(buffer)))
@@ -841,7 +865,7 @@ void SettingsDialog::DrawMachineDetail()
       machine_dirty_ = true;
    }
 
-   ImGui::SeparatorText("Hardware");
+   ImGui::SeparatorText(Tr("Hardware"));
    int value = machine.GetHardwareType();
    Label("Model");
    if (ChoiceCombo("##model", value, kModels))
@@ -864,21 +888,21 @@ void SettingsDialog::DrawMachineDetail()
       machine_dirty_ = true;
    }
    bool flag = machine.FDCPlugged();
-   if (ImGui::Checkbox("Disk drive (FDC)", &flag))
+   if (ImGui::Checkbox(Tr("Disk drive (FDC)"), &flag))
    {
       machine.SetFDCPlugged(flag);
       machine_dirty_ = true;
    }
    ImGui::SameLine();
    flag = machine.TapePlugged();
-   if (ImGui::Checkbox("Tape player", &flag))
+   if (ImGui::Checkbox(Tr("Tape player"), &flag))
    {
       machine.SetTapePlugged(flag);
       machine_dirty_ = true;
    }
    ImGui::SameLine();
    flag = machine.PALPlugged();
-   if (ImGui::Checkbox("PAL (RAM banking)", &flag))
+   if (ImGui::Checkbox(Tr("PAL (RAM banking)"), &flag))
    {
       machine.SetPALPlugged(flag);
       machine_dirty_ = true;
@@ -900,7 +924,7 @@ void SettingsDialog::DrawMachineDetail()
    }
 
    // ROMs : a combo of the files of the ROM directory
-   ImGui::SeparatorText("ROM");
+   ImGui::SeparatorText(Tr("ROM"));
    auto rom_combo = [&](const char* id, const char* current, auto set) {
       const bool none = current == nullptr || current[0] == 0 || SDL_strcmp(current, kNoRom) == 0;
       if (ImGui::BeginCombo(id, none ? "-" : current, ImGuiComboFlags_HeightLarge))
@@ -924,7 +948,7 @@ void SettingsDialog::DrawMachineDetail()
    for (int slot = 0; slot < nb_roms; slot++)
    {
       char label[32];
-      SDL_snprintf(label, sizeof(label), "Upper ROM %d", slot);
+      SDL_snprintf(label, sizeof(label), "%s %d", Tr("Upper ROM"), slot);
       Label(label);
       ImGui::PushID(slot);
       rom_combo("##upper", machine.GetUpperRom(slot), [&](const char* rom) {
@@ -934,10 +958,10 @@ void SettingsDialog::DrawMachineDetail()
       });
       ImGui::PopID();
    }
-   ImGui::Checkbox("Show the slots 16 to 255", &show_all_roms_);
+   ImGui::Checkbox(Tr("Show the slots 16 to 255"), &show_all_roms_);
 
    // Plus machines : the cartridge inserted at power on
-   ImGui::SeparatorText("Cartridge (Plus, GX4000)");
+   ImGui::SeparatorText(Tr("Cartridge (Plus, GX4000)"));
    SDL_strlcpy(buffer, machine.GetDefaultCartridge(), sizeof(buffer));
    Label("Cartridge");
    ImGui::SetNextItemWidth(-(font * 5.0f + ImGui::GetStyle().ItemSpacing.x));
@@ -947,7 +971,7 @@ void SettingsDialog::DrawMachineDetail()
       machine_dirty_ = true;
    }
    ImGui::SameLine();
-   if (ImGui::Button("Browse...", ImVec2(font * 5.0f, 0.0f)))
+   if (ImGui::Button(Tr("Browse..."), ImVec2(font * 5.0f, 0.0f)))
    {
       ShowPathDialog(PATH_CARTRIDGE, (std::filesystem::current_path() / "CART").u8string().c_str());
    }

@@ -11,6 +11,7 @@
 #include "DiskBuilder.h"
 #include "SettingsList.h"
 
+#include "CpcKeyboardWindow.h"
 #include "DebuggerWindows.h"
 #include "MediaBrowser.h"
 #include "PeripheralsWindow.h"
@@ -138,6 +139,10 @@ protected:
    void HandleBrowserAction(const MediaBrowser::Action& action);
    void AddRecent(const std::string& path);
    void DrawDiskMenu(int drive);
+   // Panel of a drive (click on its light in the status bar) : the disk, the head, the write protection
+   void DrawDrivePanel(int drive);
+   // Tape recorder : counter, keys, blocks of the tape
+   void DrawTapeWindow();
    void DrawStatusBar(const Statistics& statistics);
    // Light pen or light gun plugged : a crosshair instead of the pointer over the CPC screen (a dot while pressed)
    void DrawLightPenPointer();
@@ -167,6 +172,12 @@ protected:
    PeripheralsWindow peripherals_;
    bool open_debugger_ = false;
    MediaBrowser media_browser_;
+   CpcKeyboardWindow cpc_keyboard_;
+   bool tape_window_open_ = false;
+   // Blocks of the tape shown : read again when the tape changes (name, position in seconds)
+   std::string tape_blocks_path_;
+   int tape_blocks_count_ = -1;
+   std::vector<std::pair<std::string, int>> tape_blocks_;
    // Buttons of the drives in the toolbar (relative to the main window), and the file dragged over the window
    ImVec2 drive_button_min_[2] = {}, drive_button_max_[2] = {};
    bool dragging_ = false;

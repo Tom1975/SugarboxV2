@@ -15,7 +15,7 @@ namespace UiStyle
    enum class Icon
    {
       Open, Power, Pause, Play, Turbo, Disk, Tape, Stop, QuickSave, QuickLoad, Camera, Sound, Mute, FullScreen,
-      Settings, Debug,
+      Settings, Debug, Rewind, Record, Eject, Keyboard,
    };
 
    // The icon in the square of side 'size' from 'origin'

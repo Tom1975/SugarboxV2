@@ -450,7 +450,7 @@ void DebugServer::HandleCommand(nlohmann::json& request)
       "readRegisters", "getState", "readMemory", "getMemBanks", "evaluate", "disassemble",
       "getCrtcState", "getGateArrayState", "getPsgState", "getPpiState", "getAsicState",
       "getScreen", "subscribeScreen", "unsubscribeScreen",
-      "getEmulatorSettings", "getEmulatorSetting", "sendKey",
+      "getEmulatorSettings", "getEmulatorSetting", "sendKey", "joystick",
    };
    std::optional<Emulation::CommandLock> lock;
    if (kUnlockedReads.count(cmd) == 0)
@@ -1001,6 +1001,24 @@ void DebugServer::HandleCommand(nlohmann::json& request)
       else
       {
          response = { {"error", "invalid line/bit"} };
+      }
+      SendResponse(response);
+   }
+   else if (cmd == "joystick")
+   {
+      // State of the host buttons of a joystick port (0 or 1), as the gamepad gives it:
+      // bits = IKeyboardHandler::joy_up | joy_down | joy_left | joy_right | joy_but1..3 (0 = all released).
+      // The device latches it once a frame, like a key.
+      int joy = request.value("joy", 0);
+      int bits = request.value("bits", -1);
+      if ((joy == 0 || joy == 1) && bits >= 0 && bits <= 0x7F)
+      {
+         emulation_->GetKeyboardHandler()->JoystickAction(static_cast<unsigned int>(joy), static_cast<unsigned int>(bits));
+         response = { {"status", "ok"} };
+      }
+      else
+      {
+         response = { {"error", "invalid joy/bits"} };
       }
       SendResponse(response);
    }
