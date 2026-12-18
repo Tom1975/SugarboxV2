@@ -1,6 +1,6 @@
 Sugarbox changelog
 ------------------
-Next -
+v2.3.0 -
    * SDL frontend : display shaders (CRT monitor, scanlines, mask, curvature, phosphor persistence), presets and live preview
    * SDL frontend : screenshot as shown, with the display shaders (Shift+F12)
    * SDL frontend : new look (Roboto font, colours), toolbar with vector icons, notifications
@@ -18,6 +18,7 @@ Next -
    * Keyboard : a pasted upper case or shifted character is typed with SHIFT pressed first
    * Faster core (video and monitor), same output
    * Debug server : joystick command
+   * Fix : a CSL script given with -s no longer leaves the emulation stopped; snapshot, key_output, key delays and media paths fixed
    * Fix : a Plus cartridge path written with '\' or '/' loads on every system
 
 v2.2.0 -
