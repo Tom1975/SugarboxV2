@@ -4,7 +4,7 @@ project(SugarboxV2 LANGUAGES CXX C)
 
 # Version : the one given with -DSUGARBOX_VERSION (a release tag, "v2.2.0"), else this one. A name that is not a
 # version ("develop", "2.x.x") gives this one too.
-set(SUGARBOX_DEFAULT_VERSION "2.2.0")
+set(SUGARBOX_DEFAULT_VERSION "2.3.0")
 set(SUGARBOX_VERSION "" CACHE STRING "Version to build")
 string(REGEX REPLACE "^v" "" SUGARBOX_VERSION_NUMBER "${SUGARBOX_VERSION}")
 if(NOT SUGARBOX_VERSION_NUMBER MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+")
