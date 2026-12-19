@@ -123,6 +123,10 @@ cmake .. -DCMAKE_BUILD_TYPE=Release
 make -j$(sysctl -n hw.logicalcpu)
 ```
 
+With Homebrew, packages installed in `/opt/homebrew` can conflict with the copies bundled with the dependencies (for
+example, openal-soft picks up Homebrew's fmt and fails in `hrtf_loader.cpp`). If this happens, add
+`-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew` to the `cmake` command line.
+
 ---
 
 ## Usage
