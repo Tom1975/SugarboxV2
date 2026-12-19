@@ -244,7 +244,12 @@ namespace
       // 768 x 544 (the Qt display), at the scale of the screen
       float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
       if (scale <= 0.0f) scale = 1.0f;
-      const SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | (init_._no_show ? SDL_WINDOW_HIDDEN : 0);
+      SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | (init_._no_show ? SDL_WINDOW_HIDDEN : 0);
+#ifdef __APPLE__
+      // Retina : a swapchain at the pixels of the screen, not half of them upscaled (the CRT mask
+      // would be twice as big and soft). The margins and the mouse already follow the density.
+      window_flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
       const bool window_known = settings_.window_width > 0 && settings_.window_height > 0;
       window_ = SDL_CreateWindow("Sugarbox",
          window_known ? settings_.window_width : static_cast<int>(768 * scale),
