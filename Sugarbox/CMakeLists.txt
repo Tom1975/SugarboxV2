@@ -202,10 +202,17 @@ IF(APPLE)
 elseif(WIN32)
 endif()
 
+# OUTPUT_SCRIPT exists since Qt 6.5; FILENAME_VARIABLE was removed in Qt 6.12.
+# Keep FILENAME_VARIABLE for older Qt (Ubuntu 24.04 ships Qt 6.4).
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.5)
+   set(deploy_script_keyword OUTPUT_SCRIPT)
+else()
+   set(deploy_script_keyword FILENAME_VARIABLE)
+endif()
+
 qt_generate_deploy_app_script(
     TARGET Sugarbox
-	 FILENAME_VARIABLE deploy_script
-    #OUTPUT_SCRIPT deploy_script
+    ${deploy_script_keyword} deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
     #NO_COMPILER_RUNTIME
 	)
