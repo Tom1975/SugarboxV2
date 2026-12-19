@@ -24,7 +24,19 @@ bool SDLDisplay::Init(SDL_Window* window)
    frame_event_type_ = SDL_RegisterEvents(1);
 
    // The display shaders exist in SPIR-V and DXIL (CrtRenderer) ; with Metal the picture is copied with a blit
-   device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
+   device_ = nullptr;
+#ifdef __APPLE__
+   // macOS : Vulkan (MoltenVK) first, to have the SPIR-V shaders ; without it, Metal and the blit.
+   // A driver chosen by the user (SDL_GPU_DRIVER) is kept.
+   if (SDL_GetHint(SDL_HINT_GPU_DRIVER) == nullptr)
+   {
+      device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, "vulkan");
+   }
+#endif
+   if (device_ == nullptr)
+   {
+      device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
+   }
    if (device_ == nullptr)
    {
       SDL_Log("SDL_CreateGPUDevice failed : %s", SDL_GetError());
