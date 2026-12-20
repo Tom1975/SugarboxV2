@@ -17,6 +17,7 @@ The binary is named `Sugarbox` in both packages.
 
 ## Table of contents
 
+- [Screenshots](#screenshots)
 - [What's new](#whats-new)
 - [Install](#install)
 - [Build](#build)
@@ -29,6 +30,42 @@ The binary is named `Sugarbox` in both packages.
 
 ---
 
+## Screenshots
+
+A few examples.
+
+<table>
+<tr>
+<td><img src="docs/screenshots/sonic_gx_green_hill.png" width="400" alt="Sonic GX, Green Hill Zone"></td>
+<td><img src="docs/screenshots/overflow_waves.png" width="400" alt="Overflow Previews, waves and giant sinus-scroll"></td>
+</tr>
+<tr>
+<td><b>Sonic GX</b> (Condense, 6128 Plus cartridge): scrolling, hardware sprites and 4096-colour palette of the
+ASIC.</td>
+<td><b>Overflow Previews</b>, waves and giant sinus-scroll (Overflow, 1992), CRTC 0: R.V.I., 2 µs lines with
+R0 = 1.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/crtc3.png" width="400" alt="CRTC³, Amstrad Plus demo"></td>
+<td><img src="docs/screenshots/batman_forever.png" width="400" alt="Batman Forever demo"></td>
+</tr>
+<tr>
+<td><b>CRTC³</b> (Logon System, Alchimie 2017), Amstrad Plus demo.</td>
+<td><b>Batman Forever</b> (Batman Group, 2011), demo.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/crtc_lab_beam.png" width="400" alt="CRTC LAB, light beam demo"></td>
+<td></td>
+</tr>
+<tr>
+<td><b>CRTC LAB</b> (LambdaMikel and Claude, 2026), light beam demo, CRTC 0: one-line frames, the R6 = 0
+alternation of picture and border bytes, switched off by the skew of R8 within the line.</td>
+<td></td>
+</tr>
+</table>
+
+---
+
 ## What's new
 
 Next version (`develop` branch):
@@ -36,7 +73,9 @@ Next version (`develop` branch):
 - display shaders in the SDL frontend: CRT monitor, scanlines, mask, curvature, phosphor persistence;
 - a reworked SDL frontend: new look, media browser, drive panel, tape recorder, virtual keyboard;
 - the expansion connector and its peripherals;
-- CPC+ fixes (Sonic GX), faster core.
+- CPC+ fixes (Sonic GX), faster core;
+- CRTC 0: the skew of R8 and the R6 = 0 alternation, R5 additional lines written around the end of a line,
+  as measured on real CPCs by the CRTC LAB.
 
 2.2: SDL3 frontend, CRTC reworked for the five types, CTM644 monitor model, GX4000, G-Sync mode.
 
@@ -298,7 +337,8 @@ interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digi
 ## Accuracy
 
 The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore). Its tests cover the CRTC Compendium chapter by
-chapter, 163 disk and tape images, and the SHAKER 2.7 modules on CRTC 0 to 4. Remaining differences are listed in
+chapter, 163 disk and tape images, the SHAKER 2.7 modules on CRTC 0 to 4, and the test ROM of the CRTC LAB on
+CRTC 0, 1 and 2, checked against photos of real CPCs. Remaining differences are listed in
 [COMPENDIUM_TESTS.md](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/COMPENDIUM_TESTS.md).
 Some behaviours are deduced from measures and not proven yet: see
 [the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md).
@@ -309,6 +349,9 @@ Some behaviours are deduced from measures and not proven yet: see
 
 - **Longshot (Serge Querné)** / [Logon System](http://www.logonsystem.eu): *Amstrad CPC CRTC Compendium*
   (CC BY-NC-ND 4.0) and [SHAKER](https://shaker.logonsystem.eu)
+- **LambdaMikel** and Claude: [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) (GPL-3.0), measures of CRTC
+  0, 1 and 2 on six real CPCs (skew of R8 and R6 = 0, interlace, R9, R4 and R5 written around the end of a line) and
+  its test ROM, used by the CPCCore tests
 - Sugarbox logo by **Barjack**
 - **Romain Tisserand** ([rtissera](https://github.com/rtissera)): GX4000 console, engine save states, snapshot
   fixes (real CPC type, CRTC and PSG state, .SNA in memory), cartridge loading checks, parallel tests, tape recording
