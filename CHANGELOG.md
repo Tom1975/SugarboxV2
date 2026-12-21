@@ -2,7 +2,9 @@
 
 What changes in each version of SugarboxV2. The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore).
 
-- [Next version](#next-version)
+- [2.3.2](#232) (in preparation)
+- [2.3.1](#231--19122026)
+- [2.3.0](#230--18122026)
 - [2.2.0](#220)
 - [2.1.1](#211)
 - [2.0.4](#204)
@@ -13,9 +15,44 @@ What changes in each version of SugarboxV2. The emulation core is [CPCCore](http
 
 ---
 
-## Next version
+## 2.3.2
 
-Not released yet (`develop` branch).
+In preparation.
+
+### Emulation
+
+- **CRTC 0**:
+  - the skew of R8 switches the R6 = 0 alternation of picture and border bytes off (CRTC LAB light beam demo);
+  - R5 additional lines: when C4 = R4 but the line ends without C9 = R9, the next C9 is still compared with R5, as
+    measured by the CRTC LAB;
+  - R6 = 0 with R0 = 0 borders the whole frame;
+  - a VSYNC blocked by R7 is allowed again at a line start only.
+- **CRTC 1**: with R6 = 0, the border can only be cancelled if C4 = R6 = 0 was already true on the last character of
+  the previous frame.
+- **CRTC 2**: C4 = R7 on the last character of a VSYNC no longer starts a second one.
+
+### Tests
+
+- The test ROM of the [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) runs on CRTC 0, 1 and 2.
+- SHAKER: every screen without a reference is sorted, 33 more have one.
+
+### Documentation
+
+- Shorter README, with a page per subject: [original dumps](docs/DUMPS.md), [accuracy](docs/ACCURACY.md),
+  [display](docs/DISPLAY.md), [peripherals](docs/DEVICES.md), usage, debugging, build. Screenshots.
+
+---
+
+## 2.3.1 — 19/12/2026
+
+### Fixes (macOS)
+
+- SDL frontend, when built on macOS: sharp picture on Retina screens, and the CRT shaders run through Vulkan (MoltenVK).
+- The build works with Qt 6.12, and the README explains the Homebrew `fmt` conflict.
+
+---
+
+## 2.3.0 — 18/12/2026
 
 ### Display
 
@@ -42,7 +79,7 @@ Not released yet (`develop` branch).
 - Each device has its own settings.
 - MF2 button.
 
-See [Peripherals](README.md#peripherals) for the list and the limits of each device.
+See [Peripherals](docs/DEVICES.md) for the list and the limits of each device.
 
 ### Emulation
 
@@ -67,6 +104,8 @@ See [Peripherals](README.md#peripherals) for the list and the limits of each dev
 ### Fixes
 
 - A Plus cartridge path written with `\` or `/` loads on every system.
+- CSL scripts: the emulation goes on after a script given with `-s`; `snapshot`, `key_output`, `key_delay` and the
+  directories work as specified.
 
 ### Tests
 

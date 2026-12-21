@@ -6,33 +6,107 @@
 
 # SugarboxV2
 
-Amstrad CPC emulator — CPC 464, CPC 664, CPC 6128 and CPC+. Two frontends share the same emulation:
+**The Amstrad CPC as it was: original disks and tapes, protections included, on emulated chips checked against real
+machines, on a screen that looks like a CTM644.**
 
-| Package | Interface | Platforms |
-|--------|-----------|-----------|
-| **SugarboxV2Qt** | Qt 6 | Windows, Linux, macOS |
-| **SugarboxV2SDL** | SDL3 and Dear ImGui | Windows, Linux |
+CPC 464, 664, 6128, CPC+ and GX4000, on Windows, Linux and macOS.
 
-The binary is named `Sugarbox` in both packages.
+[**Download**](https://github.com/Tom1975/SugarboxV2/releases) · [Usage](docs/USAGE.md) · [Changelog](CHANGELOG.md) ·
+[Build](docs/BUILD.md)
 
-## Table of contents
-
-- [Screenshots](#screenshots)
-- [What's new](#whats-new)
-- [Install](#install)
-- [Build](#build)
-- [Usage](#usage)
-- [Debug server](#debug-server)
-- [VS Code debug extension](#vs-code-debug-extension)
-- [Peripherals](#peripherals)
-- [Accuracy](#accuracy)
-- [Credits](#credits)
+<table>
+<tr>
+<td><img src="docs/screenshots/shader_ctm644.jpg" width="400" alt="Overflow Previews with the CTM644 shader"></td>
+<td><img src="docs/screenshots/sonic_gx_green_hill.png" width="400" alt="Sonic GX, Green Hill Zone"></td>
+</tr>
+</table>
 
 ---
 
-## Screenshots
+## 💾 Original dumps, protections included
 
-A few examples.
+Kryoflux, SuperCard Pro, IPF, HFE, DSK, CDT, WAV: the dump runs as it is. Disks are turned into tracks of bits read by an
+emulated FDC, with their weak bits, bad CRCs and hidden data. Tapes go through the input circuit of the CPC.
+
+Speedlock, Alkatraz, Bleepload, Hexagon… **171 disks and tapes** are started and checked by the tests.
+
+→ [**Formats, protections, how it works**](docs/DUMPS.md)
+
+## 🎯 Accuracy, down to the pixel
+
+The five CRTC types are modelled as electronics: counters, comparators, flip-flops and clock edges, not a list of known
+effects. They are tested against the *CRTC Compendium*, more than 1,700 SHAKER screens and measures on real CPCs.
+What still differs is listed too.
+
+→ [**What is modelled, how it is checked, what is left**](docs/ACCURACY.md)
+
+## 📺 A real monitor on your screen
+
+- **G-Sync / FreeSync**: the screen refreshes at the rate of the CPC, whatever the program makes of it. Smooth scrolling,
+  no tearing, sound in step.
+- **CRT shaders** (SDL frontend): CTM644 colour monitor, GT65 green monitor, scanlines, or your own settings.
+
+<table>
+<tr>
+<td><img src="docs/screenshots/shader_sharp.png" width="260" alt="Sharp"></td>
+<td><img src="docs/screenshots/shader_ctm644.jpg" width="260" alt="CTM644"></td>
+<td><img src="docs/screenshots/shader_gt65.jpg" width="260" alt="GT65"></td>
+</tr>
+<tr>
+<td align="center">Sharp</td>
+<td align="center">CTM644</td>
+<td align="center">GT65</td>
+</tr>
+</table>
+
+→ [**G-Sync mode and shader settings**](docs/DISPLAY.md)
+
+## And also
+
+<a id="peripherals"></a>
+
+- 🔌 **[Peripherals](docs/DEVICES.md)**, plugged on the emulated connectors: Multiface II, PlayCity, M4 Board, Albireo,
+  SYMBiFACE II, light guns, mouse, printer…
+- 🐞 **[Debugging](docs/DEBUGGING.md)**: built-in debugger, JSON debug server, and a
+  [VS Code extension](https://github.com/Tom1975/amstrad-cpc-debug) with source-level Z80 debugging.
+- 🎬 **Scripts**: CSL scripts and a headless mode, for automated tests.
+
+---
+
+## Install
+
+Two frontends share the same emulation. The binary is named `Sugarbox` in both.
+
+| Package | Interface | Platforms | |
+|---------|-----------|-----------|---|
+| **SugarboxV2Qt** | Qt 6 | Windows, Linux, macOS | |
+| **SugarboxV2SDL** | SDL3 and Dear ImGui | Windows, Linux | CRT shaders, media browser |
+
+Download the latest release for your platform from the [Releases](https://github.com/Tom1975/SugarboxV2/releases) page.
+
+### Windows
+
+One archive per frontend (`SugarboxV2Qt-<version>-Windows.7z`, `SugarboxV2SDL-<version>-Windows.7z`). Extract it and run
+`Sugarbox.exe`. No installer needed.
+
+### Linux (x86_64, Ubuntu 24.04 or later)
+
+One AppImage per frontend:
+
+```bash
+chmod +x SugarboxV2Qt-Linux-x86_64.AppImage
+./SugarboxV2Qt-Linux-x86_64.AppImage
+```
+
+### macOS
+
+Extract the `.tar.gz` archive and open `Sugarbox.app`.
+
+To build from the sources: [docs/BUILD.md](docs/BUILD.md).
+
+---
+
+## Gallery
 
 <table>
 <tr>
@@ -68,280 +142,35 @@ alternation of picture and border bytes, switched off by the skew of R8 within t
 
 ## What's new
 
-Next version (`develop` branch):
+**2.3.2** (in preparation): CRTC 0, 1 and 2 fixes from SHAKER and from the measures of the CRTC LAB on real CPCs.
+
+**2.3.1**: macOS fixes (Retina screens, CRT shaders, Qt 6.12).
+
+**2.3.0**:
 
 - display shaders in the SDL frontend: CRT monitor, scanlines, mask, curvature, phosphor persistence;
 - a reworked SDL frontend: new look, media browser, drive panel, tape recorder, virtual keyboard;
 - the expansion connector and its peripherals;
-- CPC+ fixes (Sonic GX), faster core;
-- CRTC 0: the skew of R8 and the R6 = 0 alternation, R5 additional lines written around the end of a line,
-  as measured on real CPCs by the CRTC LAB.
+- CPC+ fixes (Sonic GX), faster core.
 
-2.2: SDL3 frontend, CRTC reworked for the five types, CTM644 monitor model, GX4000, G-Sync mode.
+**2.2.0**: SDL3 frontend, CRTC reworked for the five types, CTM644 monitor model, GX4000, G-Sync mode.
 
 Every change, version by version: [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## Install
-
-Download the latest release for your platform from the [Releases](https://github.com/Tom1975/SugarboxV2/releases) page.
-
-### Windows
-
-One archive per frontend (`SugarboxV2Qt-<version>-Windows.7z`, `SugarboxV2SDL-<version>-Windows.7z`). Extract it and run
-`Sugarbox.exe`. No installer needed.
-
-### Linux (x86_64, Ubuntu 24.04 or later)
-
-One AppImage per frontend:
-
-```bash
-chmod +x SugarboxV2Qt-Linux-x86_64.AppImage
-./SugarboxV2Qt-Linux-x86_64.AppImage
-```
-
-### macOS
-
-Extract the `.tar.gz` archive and open `Sugarbox.app`.
-
----
-
-## Build
-
-**Requirements:** CMake ≥ 3.16, Qt 6.5+ (Core, Widgets, WebSockets, OpenGLWidgets), a C++17 compiler.
-
-The SDL frontend is off by default. Add `-DSUGARBOX_BUILD_SDL=ON` to build it: SDL3 and Dear ImGui are downloaded when
-CMake configures. `-DSUGARBOX_BUILD_QT=OFF` leaves the Qt one out (Qt is then not needed). With
-both, only the Qt one is installed and packaged. On Linux, SDL3 needs the
-development packages listed in [`.github/workflows/ubuntu.yml`](.github/workflows/ubuntu.yml).
-
-### Clone
-
-```bash
-git clone https://github.com/Tom1975/SugarboxV2.git
-cd SugarboxV2
-git submodule update --init --recursive
-```
-
-### Linux
-
-```bash
-# Install dependencies (Ubuntu/Debian)
-sudo apt-get install qt6-base-dev libqt6websockets6-dev \
-    libgl1-mesa-dev libx11-dev libxrandr-dev libfreetype6-dev \
-    libglew-dev libjpeg-dev libudev-dev freeglut3-dev xvfb libopenal1
-
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
-```
-
-Binaries: `build/Sugarbox/Sugarbox` (Qt), `build/SugarboxSDL/Sugarbox` (SDL)
-
-### Windows
-
-Install Qt 6.6+ via the [Qt Online Installer](https://www.qt.io/download) (select MSVC 2019 64-bit + WebSockets module).
-
-```powershell
-cmake -DCMAKE_BUILD_TYPE=Release -B build
-cmake --build build --config Release
-cmake --install build
-```
-
-Binaries: `build\Sugarbox\Release\Sugarbox.exe` (Qt), `build\SugarboxSDL\Release\Sugarbox.exe` (SDL)
-
-### macOS
-
-```bash
-brew install openal-soft
-# Install Qt 6 via Qt Online Installer or: brew install qt@6
-
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(sysctl -n hw.logicalcpu)
-```
-
-With Homebrew, packages installed in `/opt/homebrew` can conflict with the copies bundled with the dependencies (for
-example, openal-soft picks up Homebrew's fmt and fails in `hrtf_loader.cpp`). If this happens, add
-`-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew` to the `cmake` command line.
-
----
-
-## Usage
-
-Double-click the binary to launch with a default CPC 6128 FR configuration. Files can be dropped on the window.
-
-### Qt frontend
-
-Choose the machine in the toolbar list (the configurations are in `CONF/`).
-
-| Action | Menu |
-|--------|------|
-| Disks: insert, blank, flip, save | **Disks → Disk 1 / Disk 2** |
-| Tapes: `.wav` `.cdt` `.csw` `.tzx` | **Tape** |
-| Snapshots and SNR recordings | **Snapshots** |
-| Cartridges (Plus only) | **Cartridges → Load Cartridge** |
-| Autorun, paste, CSL script | **Files** |
-| Speed: 10% to 400%, VSync, Sound, GSync, max | **Controls → Speed** |
-
-| Key | Action |
-|-----|--------|
-| F1 | Full screen |
-| F5 (debugger) | Run / break |
-| F9 (debugger) | Toggle breakpoint |
-| F10 / F11 / Shift+F11 (debugger) | Step / step in / step out |
-
-### SDL frontend
-
-The menus follow the same tasks: **File**, **Control**, **Machine**, **Disk**, **Tape**, **Snapshot**, **Cartridge**,
-**Debug**, **Display** and **Sound**. The preferences are saved in `Sugarbox.ini`.
-A toolbar under the menus gives the actions used most (open, power, pause, maximum speed, drives A and B, tape,
-quick snapshots, screenshot, sound, full screen, debugger, settings); the Display menu hides it, or the status bar.
-The media browser (folder button of the toolbar, or File > Media browser) shows the folders and the media recently
-loaded; for a disk it shows its catalogue: a click on a file inserts the disk in drive A and runs the file. A disk
-file dropped on the button of drive A or B of the toolbar goes to that drive (elsewhere on the window: drive A).
-File > Recent media reloads one of the last 12 media.
-A click on the light of a drive in the status bar opens its panel (head position, write protection, disk menu);
-the tape recorder (Tape menu, tape button or tape counter) shows the counter, the keys and the blocks of the tape,
-a click on a block or on the bar winds the tape there. The CPC keyboard (Control menu or toolbar) is drawn with
-the characters of the keyboard of the machine (AZERTY, QWERTY...). The interface is in English or in French
-(Settings > Emulator > Language; by default the language of the system).
-
-| Key | Action |
-|-----|--------|
-| Alt+Enter | Full screen |
-| F12 | Screenshot |
-| Shift+F12 | Screenshot as shown, with the display shaders (SDL) |
-| F5, F10, F11, Shift+F11 (debugger) | Run / break, step over, step into, step out |
-
-Extra options: `--speed <gsync|vsync|sound|full|percentage>`, and the media to load (disk, tape, snapshot…).
-
-**Display shaders** (Settings, Display tab): a preset (sharp, scanlines, CTM644 colour monitor, GT65 green monitor)
-and its values, previewed at once: the beam (pixel lines, or a gaussian spot wider when it is brighter), the
-convergence, the mask (aperture grille, shadow mask, slot mask), the curvature, the corners and the vignetting,
-the persistence of the phosphor, a monochrome green screen, the gamma of the tube and of the screen. Vulkan and
-Direct3D 12; the shaders are in `SugarboxSDL/shaders` (HLSL, compiled by `compile_shaders.py`).
-
-### Command-line options
-
-```
-Sugarbox [options]
-
-  -cfg, --config <name>    Load a machine configuration by name
-  -cart, --cartridge <path> Insert a cartridge (.cpr)
-  -s, --csl <script>       Run a CSL script on start
-  -d, --debug              Start with debugger open and emulator paused
-  --ds, --debug_server <port>  Start the TCP debug server on <port>
-  --hide                   Run headless (no window — for CI / scripting)
-```
-
-Example — headless with debug server:
-
-```bash
-./Sugarbox --hide -d --ds 1234
-```
-
----
-
-## Debug server
-
-When started with `--ds <port>`, Sugarbox exposes a JSON-over-TCP protocol that lets external tools control the emulator:
-
-- read/write registers and memory
-- step / step-over / step-out / continue / pause
-- set and clear breakpoints (address or label)
-- read hardware state (CRTC, Gate Array, PSG, PPI, FDC, Tape)
-- load snapshots and insert media
-- send keyboard scancodes
-
-The protocol is documented in [`Sugarbox/debugers/z80-debug-adapter/`](Sugarbox/debugers/z80-debug-adapter/).
-
-### Protocol conformance tests
-
-```bash
-# Install pytest
-pip install pytest
-
-# Run against a running emulator
-cd Sugarbox/debugers
-SUGARBOX_BINARY=../../build/Sugarbox/Sugarbox \
-pytest test_protocol.py z80-debug-adapter/test_conformance.py -v
-```
-
----
-
-## VS Code debug extension
-
-The [amstrad-cpc-debug](https://github.com/Tom1975/amstrad-cpc-debug) extension implements the Debug Adapter Protocol (DAP) on top of the debug server.
-
-Features: source-level Z80 debugging, hardware panels (CRTC/ASIC, Gate Array, PSG, PPI, FDC, Tape), virtual keyboard, hex editor, label and address breakpoints.
-
-See the [extension repository](https://github.com/Tom1975/amstrad-cpc-debug) for installation and usage.
-
----
-
-## Peripherals
-
-Devices are plugged from **Peripherals** (Qt) or **Machine > Peripherals** (SDL), hot plug included, or through the
-debug server (`listDevices`, `plugDevice`). Each device shows its own settings and buttons. Design notes:
-[docs/PERIPHERALS.md](docs/PERIPHERALS.md).
-
-Status: ✅ works (the remarks list details still to confirm on real hardware; they rarely change what software
-sees) · ⚠️ partly emulated: some features of the device are missing · ❌ not emulated.
-The `Pnn` references are the open questions of
-[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md) (section 1 bis).
-
-### Expansion connector
-
-| Device | Status | Remarks |
-|--------|--------|--------|
-| Connector (chain of cards, ROMDIS / RAMDIS, /INT, /NMI, /RESET, LPEN, SOUND) | ✅ | /WAIT stretches I/O cycles only; /BUSRQ, /RFSH and the /M1 of every instruction not seen by the cards; memory windows of 16 KB (P22) |
-| PlayCity | ✅ | Z84C30: the "in service" state of a channel until RETI not modelled (P14) |
-| Multiface II | ✅ | RAMDIS on writes, "invisible" mode and decoding not confirmed (P15) |
-| ROM board (16 sockets) and ROM boards from definition files | ✅ | Bits of the ROM number decoded not confirmed (P21); one definition per real board still to write |
-| RAM expansions from definition files (dk'tronics style) | ✅ | Pages per configuration, c3 on a 464, 4 MB schemes not confirmed (P23); X-Mem, Silicon Disc, Vortex not modelled |
-| Albireo 2.0 (CH376: microSD, USB key, USB mouse) | ✅ | Values the WCH data sheets do not give (P24, P26); UART of the 1.x boards not modelled |
-| M4 Board (microSD, ROM slots, DSK as folders, hack menu, WiFi) | ⚠️ | No web interface, network on 127.0.0.1 only, no cartridges or C_NMI; holds /WAIT where the board uses /BUSRQ (P25) |
-| Amstrad SSA-1 / DK'tronics speech synthesiser (SP0256-AL2) | ⚠️ | Needs the SP0256-AL2 ROM (not supplied); the wait before an allophone in standby, the 7-bit output and the board filter not modelled (P27) |
-| HackIt / Le Hackeur | ✅ | ROM number decoding and default number not confirmed (P28) |
-| SYMBiFACE II (IDE, DS12885 clock, PS/2 mouse, 512 KB RAM) | ⚠️ | Rewritable ROM not modelled; raw disk images only (no .hdf); clock RAM not kept between sessions; board documentation not read yet (P29) |
-| DK'tronics light pen | ⚠️ | Pen button not modelled; latch timing per CRTC type not confirmed (P19) |
-| Magnum Phaser | ✅ | Trigger and sensor combination not confirmed (P20) |
-
-### Printer port
-
-| Device | Status | Remarks |
-|--------|--------|--------|
-| Printer port (7 bits, /STROBE, BUSY) | ✅ | Latch at reset not confirmed (P16); the 8-bit port of the 6128 Plus not modelled |
-| DMP 2000 (text or PDF output) | ✅ | No top needle in graphics (7-bit port); the page in progress is not kept in saved states |
-| Digiblaster (v3) | ✅ | Absolute level against the PSG not confirmed (P16); the v1 board (diodes) not modelled |
-
-### Joystick port and AUX socket
-
-| Device | Status | Remarks |
-|--------|--------|--------|
-| Joysticks (COM1, COM2), host gamepads | ✅ | |
-| AMX Mouse | ✅ | Pulse rate and button bits from MAME, not confirmed (P18) |
-| West Phaser, Gunstick | ✅ | Sensor pulse length not confirmed (P20) |
-| Trojan Light Phazer (AUX socket of the Plus) | ✅ | AUX pin 2 uncertain (P20) |
-
-### Not emulated
-
-Sound: AmDrum, MIDI interfaces. Storage: USIfAC, Dobbertin HD20, 3.5" drive as drive B. Memory: X-Mem, DK'tronics
-Silicon Disc, Vortex RAM. Input: Kempston mouse, Multiplay, light pen button. Communication and others: RS232
-interfaces (Amstrad, Pace), real-time clocks (Dobbertin Smart Watch, Nova), digitisers (Dart Scanner, VidiCPC).
-
----
-
-## Accuracy
-
-The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore). Its tests cover the CRTC Compendium chapter by
-chapter, 163 disk and tape images, the SHAKER 2.7 modules on CRTC 0 to 4, and the test ROM of the CRTC LAB on
-CRTC 0, 1 and 2, checked against photos of real CPCs. Remaining differences are listed in
-[COMPENDIUM_TESTS.md](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/COMPENDIUM_TESTS.md).
-Some behaviours are deduced from measures and not proven yet: see
-[the real CPC test list](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md).
+## Documentation
+
+| | |
+|---|---|
+| [Usage](docs/USAGE.md) | Menus, keys, command line |
+| [Original dumps](docs/DUMPS.md) | Disk and tape formats, protections |
+| [Accuracy](docs/ACCURACY.md) | Emulated chips, tests, known differences |
+| [Display](docs/DISPLAY.md) | G-Sync, CRT shaders |
+| [Peripherals](docs/DEVICES.md) | Supported devices and their limits |
+| [Debugging](docs/DEBUGGING.md) | Debugger, debug server, VS Code |
+| [Build](docs/BUILD.md) | Windows, Linux, macOS |
+| [Peripherals: design](docs/PERIPHERALS.md) | How the connectors are modelled |
 
 ---
 
