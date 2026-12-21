@@ -352,6 +352,7 @@ bool Emulation::LoadBin(const char* path_file)
 bool Emulation::LoadSnapshot(const char* file_path)
 {
    bool ok;
+   bool stopped;
    {
       const CommandLock lock(this);
       // Use LoadSnapshotNow() — loads immediately under the mutex.
@@ -359,15 +360,20 @@ bool Emulation::LoadSnapshot(const char* file_path)
       // never fires in DBG_BREAK state because HandleSnapshots() is only called from
       // RunFullSpeed / RunTimeSlice, so the snapshot would never actually load.
       ok = emulator_engine_->LoadSnapshotNow(file_path);
+
+      stopped = ok && debug_action_ == DBG_BREAK;
+      if (stopped)
+      {
+         stop_reason_ = IDebugerStopped::Pause;
+         debug_pc_ = emulator_engine_->GetProc()->pc_;
+      }
    }
 
-   if (ok)
+   // Loaded while stopped in the debugger : the emulation loop sees no transition to DBG_BREAK, so
+   // the debug UI (DebugDialog, MemoryDialog, etc.) is told here to refresh. While running, nothing
+   // has stopped : a notification would open the debugger, or tell a debug client it is paused.
+   if (stopped)
    {
-      // The emulation loop only fires NotifyStop when it detects a transition to
-      // DBG_BREAK, which never happens here (we load while already stopped).
-      // Force-notify so the debug UI (DebugDialog, MemoryDialog, etc.) refreshes.
-      stop_reason_ = IDebugerStopped::Pause;
-      debug_pc_ = emulator_engine_->GetProc()->pc_;
       for (auto& it : notifier_dbg_list_)
          it->NotifyStop(stop_reason_);
    }

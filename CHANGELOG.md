@@ -31,6 +31,11 @@ In preparation.
   the previous frame.
 - **CRTC 2**: C4 = R7 on the last character of a VSYNC no longer starts a second one.
 
+### Frontends
+
+- Loading a snapshot while the emulation runs no longer opens the debugger window (SDL), nor tells a debug client that
+  the emulation has stopped.
+
 ### Tests
 
 - The test ROM of the [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) runs on CRTC 0, 1 and 2.
