@@ -69,6 +69,10 @@ In preparation.
 
 - Loading a snapshot while the emulation runs no longer opens the debugger window (SDL), nor tells a debug client that
   the emulation has stopped.
+- CSL scripts (`-s`, menu, drag and drop) run on the CPCCore interpreter, the one of the tests (CSL 1.5, SSM 1.2:
+  `{...}` key groups, `\(KOF)`, `wait_ssm`, `wait_vsync`...): the old one of the application is gone. A script runs
+  at the speed of the emulation, with the screen, the sound and the menus alive; `--csl_full_speed` runs it as fast
+  as possible.
 
 ### Tests
 

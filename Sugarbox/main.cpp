@@ -142,6 +142,9 @@ int main(int argc, char *argv[])
    QCoreApplication::translate("main", "Launch emulation and run <csl> script"),
    QCoreApplication::translate("main", "csl"));
    parser.addOption(cslFileOption);
+   QCommandLineOption cslFullSpeedOption(QStringList() << "csl_full_speed",
+   QCoreApplication::translate("main", "Run the <csl> script as fast as possible (the window waits for its end)."));
+   parser.addOption(cslFullSpeedOption);
 
    // Cartridge 
    QCommandLineOption cartOption(QStringList() << "cart" << "cartridge",
@@ -174,6 +177,7 @@ int main(int argc, char *argv[])
    init._debug_start = parser.isSet(debugOnStart);
    init._hardware_configuration = parser.isSet(configTypeOption) ? parser.values(configTypeOption)[0].toUtf8().data() : "";
    init._script_to_run = parser.isSet(cslFileOption) ? parser.values(cslFileOption)[0].toUtf8().data() : "";
+   init._script_full_speed = parser.isSet(cslFullSpeedOption);
    init._cart_inserted = parser.isSet(cartOption) ? parser.values(cartOption)[0].toUtf8().data() : "";
    init._no_show = parser.isSet(noShow);
    init._dbs_server = parser.isSet(dbs)?parser.values(dbs)[0].toUtf8().data() : "";

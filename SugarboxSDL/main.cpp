@@ -24,8 +24,6 @@
 #include "ConfigurationManager.h"
 #include "Emulation.h"
 #include "SettingsList.h"
-#include "Script.h"
-#include "ScriptContext.h"
 #include "debugers/DebugServer.h"
 
 #include "AppSettings.h"
@@ -107,7 +105,6 @@ namespace
       SDLDisplay display_;
       SDLSound sound_;
       Emulation emulation_;
-      ScriptContext script_context_;
       IKeyboard* keyboard_ = nullptr;
       UserInterface ui_;
       GamepadInput gamepads_;
@@ -146,6 +143,7 @@ namespace
       static const char* usage =
          "Sugarbox [options] [media...]\n"
          "  -s, --csl <script>    Run a CSL script\n"
+         "  --csl_full_speed      Run the CSL script as fast as possible\n"
          "  --cfg <configuration> Configuration to load\n"
          "  --cart <path>         Cartridge to insert\n"
          "  -d, --debug           Start in break\n"
@@ -177,6 +175,7 @@ namespace
          };
 
          if (arg == "-s" || arg == "--csl") init_._script_to_run = value();
+         else if (arg == "--csl_full_speed") init_._script_full_speed = true;
          else if (arg == "--cfg" || arg == "--config") init_._hardware_configuration = value();
          else if (arg == "--cart" || arg == "--cartridge") init_._cart_inserted = value();
          else if (arg == "-d" || arg == "--debug") init_._debug_start = true;
@@ -314,10 +313,9 @@ namespace
       // Sound, autoload... (saved once more : the keys missing in Sugarbox.ini are written)
       ApplySettings();
 
-      script_context_.Init(&emulation_, &display_);
-      ScriptCommandFactory::InitFactory(&script_context_);
       if (!init_._script_to_run.empty())
       {
+         emulation_.SetScriptFullSpeed(init_._script_full_speed);
          emulation_.AddScript(init_._script_to_run);
       }
       for (const auto& media : media_to_load_)

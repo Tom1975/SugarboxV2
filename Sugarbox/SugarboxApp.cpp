@@ -275,8 +275,6 @@ int SugarboxApp::RunApp(SugarboxInitialisation& init)
    dlg_settings_.Init(emulation_->GetEngine());
    keyboard_handler_ = emulation_->GetKeyboardHandler();
 
-   script_context_.Init(emulation_, &display_);
-   ScriptCommandFactory::InitFactory(&script_context_);
 
    // Get current directory, and add the CONF to it
    current_path_exe /= "CONF";
@@ -291,6 +289,7 @@ int SugarboxApp::RunApp(SugarboxInitialisation& init)
    // Default: Enable SSM;
    if (!init._script_to_run.empty())
    {
+      emulation_->SetScriptFullSpeed(init._script_full_speed);
       emulation_->AddScript(init._script_to_run);
    }
 
