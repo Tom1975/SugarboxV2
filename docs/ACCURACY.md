@@ -36,6 +36,7 @@ as it does on the real machines.
 | [Amstrad CPC CRTC Compendium](http://www.logonsystem.eu) (Logon System) | Followed paragraph by paragraph: [coverage table](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/COMPENDIUM_TESTS.md) |
 | [SHAKER 2.7](https://shaker.logonsystem.eu) (Logon System) | The five modules on the five CRTCs: more than 1,700 screens with a validated reference |
 | [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) (LambdaMikel, Claude) | Its test ROM on CRTC 0, 1 and 2 |
+| `FDCTOUT` (breiztiger) | 251 disk controller commands, with the results of a real 6128: all pass |
 | Real CPCs | Our own test disks and cartridges, with photos: [measures](https://github.com/Tom1975/CPCCore/blob/master/UnitTests/RealCpc/README.md) |
 | Original software | 171 [disks and tapes](DUMPS.md) |
 

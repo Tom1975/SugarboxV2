@@ -142,7 +142,8 @@ alternation of picture and border bytes, switched off by the skew of R8 within t
 
 ## What's new
 
-**2.3.2** (in preparation): CRTC 0, 1 and 2 fixes from SHAKER and from the measures of the CRTC LAB on real CPCs.
+**2.3.2** (in preparation): CRTC 0, 1 and 2 fixes from SHAKER and from the measures of the CRTC LAB on real CPCs;
+disk controller fixes from breiztiger's `FDCTOUT`, whose 251 tests now all pass.
 
 **2.3.1**: macOS fixes (Retina screens, CRT shaders, Qt 6.12).
 
@@ -181,6 +182,8 @@ Every change, version by version: [CHANGELOG.md](CHANGELOG.md).
 - **LambdaMikel** and Claude: [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) (GPL-3.0), measures of CRTC
   0, 1 and 2 on six real CPCs (skew of R8 and R6 = 0, interlace, R9, R4 and R5 written around the end of a line) and
   its test ROM, used by the CPCCore tests
+- **breiztiger**: `FDCTOUT` and `FDCTEMPS`, 251 disk controller tests and timing measures checked on a real 6128,
+  used by the CPCCore tests
 - Sugarbox logo by **Barjack**
 - **Romain Tisserand** ([rtissera](https://github.com/rtissera)): GX4000 console, engine save states, snapshot
   fixes (real CPC type, CRTC and PSG state, .SNA in memory), cartridge loading checks, parallel tests, tape recording

@@ -50,6 +50,14 @@ In preparation.
     and N;
   - ST0 gives the head of the command, also on a single sided drive;
   - an overrun ends in a result phase.
+- **Disk controller**, found with breiztiger's `FDCTOUT` (251 commands checked on a real 6128):
+  - the data mark is searched in a window after the ID, and only the first mark found counts (missing or deleted
+    mark, a second preamble, a sector over the index);
+  - N = 0 reads 80 bytes and writes 128;
+  - a bad ID CRC, a track over the last one and the index pulse give the results of a real 6128 (ND, MA, DE, C);
+  - FORMAT ends at the index, READ ID and FORMAT give C = the present cylinder;
+  - SEEK and RECALIBRATE take the real step time: (16 - SRT) x 2.048 ms per track (`FDCTEMPS`), the head moves at
+    the step pulse, and a drive not ready during a seek ends it with NR.
 
 ### Frontends
 
@@ -62,6 +70,7 @@ In preparation.
 - SHAKER: 2197 of the 2248 screens match the photos of real CPCs (CRTC 0 to 4). The 51 left are waiting for a
   measure on a real machine, or have no photo.
 - The acid `fdctest` no longer hangs and runs through its whole table (22 tests pass, work in progress).
+- breiztiger's `FDCTOUT`: its 251 disk controller tests pass, as on a real 6128.
 
 ### Documentation
 
