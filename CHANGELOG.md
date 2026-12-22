@@ -60,6 +60,10 @@ In preparation.
     the step pulse, and a drive not ready during a seek ends it with NR.
   - a data byte read late drops the next one and the sector ends on a data CRC error; OR comes only from 34 us
     (`FDCTEMPS`, provisional model).
+  - after a motor cut, the drive is READY again on the second index pulse; a cut shorter than 1 ms is filtered
+    (`FDCTEMPS`, provisional model);
+  - the index pulse also goes by on an unformatted track of the image (Puffy's Saga, face B);
+  - the data register read in the command phase gives the command code, not ST3 (`FDCTEMPS`, provisional model).
 
 ### Frontends
 
