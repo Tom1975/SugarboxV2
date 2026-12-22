@@ -58,6 +58,8 @@ In preparation.
   - FORMAT ends at the index, READ ID and FORMAT give C = the present cylinder;
   - SEEK and RECALIBRATE take the real step time: (16 - SRT) x 2.048 ms per track (`FDCTEMPS`), the head moves at
     the step pulse, and a drive not ready during a seek ends it with NR.
+  - a data byte read late drops the next one and the sector ends on a data CRC error; OR comes only from 34 us
+    (`FDCTEMPS`, provisional model).
 
 ### Frontends
 
