@@ -26,10 +26,30 @@ In preparation.
   - R5 additional lines: when C4 = R4 but the line ends without C9 = R9, the next C9 is still compared with R5, as
     measured by the CRTC LAB;
   - R6 = 0 with R0 = 0 borders the whole frame;
-  - a VSYNC blocked by R7 is allowed again at a line start only.
-- **CRTC 1**: with R6 = 0, the border can only be cancelled if C4 = R6 = 0 was already true on the last character of
-  the previous frame.
-- **CRTC 2**: C4 = R7 on the last character of a VSYNC no longer starts a second one.
+  - a VSYNC blocked by R7 is allowed again at a line start only;
+  - interlace video mode with an odd R9: the extra line of the even rows comes from the C9 = R9 match of the line
+    before, and R8 = 0 written on that line ends the row.
+- **CRTC 0 and 2**: R6 = 0 on the first line of the frame gives one border byte, then one picture byte.
+- **CRTC 1**:
+  - with R6 = 0, the border can only be cancelled if C4 = R6 = 0 was already true on the last character of the
+    previous frame;
+  - a HSYNC ending on C0 = R2 gives a second HSYNC to the Gate Array, which takes the mode again.
+- **CRTC 1 and 2**: R4 or R9 written on the last character of a line (C0 = R0) still makes it the last line.
+- **CRTC 2**:
+  - C4 = R7 on the last character of a VSYNC no longer starts a second one;
+  - the additional lines (R5) go on after the last row, and the last one loads R12/R13;
+  - interlace video mode: the row address follows each row, and the additional interlace line shows the next row.
+- **CRTC 3 and 4**:
+  - R3 written while the HSYNC ends makes it longer (provisional model, to be measured);
+  - status register 2: bits 4 and 5 are the outputs of the C9 comparators, in interlace video mode too.
+- **Gate Array**: a 1 µs HSYNC ended by an OUTI no longer lets the mode change through.
+- **Disk controller**, found with Kevin Thacker's acid `fdctest`:
+  - SENSE INTERRUPT STATUS without a pending interrupt gives exactly #80;
+  - SCAN: the result phase comes when the sector is not found, and a byte #FF from the CPU matches any byte;
+  - FORMAT with a GAP 3 length of 0 ends (256 bytes, provisional model); without a disk, it gives the track, 2^N, SC
+    and N;
+  - ST0 gives the head of the command, also on a single sided drive;
+  - an overrun ends in a result phase.
 
 ### Frontends
 
@@ -39,7 +59,9 @@ In preparation.
 ### Tests
 
 - The test ROM of the [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) runs on CRTC 0, 1 and 2.
-- SHAKER: every screen without a reference is sorted, 33 more have one.
+- SHAKER: 2197 of the 2248 screens match the photos of real CPCs (CRTC 0 to 4). The 51 left are waiting for a
+  measure on a real machine, or have no photo.
+- The acid `fdctest` no longer hangs and runs through its whole table (22 tests pass, work in progress).
 
 ### Documentation
 
