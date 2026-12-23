@@ -142,7 +142,7 @@ alternation of picture and border bytes, switched off by the skew of R8 within t
 
 ## What's new
 
-**2.3.2** (in preparation): CRTC 0, 1 and 2 fixes from SHAKER and from the measures of the CRTC LAB on real CPCs;
+**2.3.2**: CRTC 0, 1 and 2 fixes from SHAKER and from the measures of the CRTC LAB on real CPCs;
 disk controller fixes from breiztiger's `FDCTOUT`, whose 251 tests now all pass.
 
 **2.3.1**: macOS fixes (Retina screens, CRT shaders, Qt 6.12).
