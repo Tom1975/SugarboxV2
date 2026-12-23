@@ -29,8 +29,6 @@
 #include "FlagHandler.h"
 #include "TapeWidget.h"
 #include "DiskWidget.h"
-#include "SCLPlayer.h"
-#include "Script.h"
 #include "SoundWidget.h"
 #include "debugers/DebugServer.h"
 
@@ -259,8 +257,5 @@ protected:
    unsigned short ssm_last_address_;
    unsigned char ll_;
 
-   // Script player
-   ScriptContext script_context_;
-   
 };
 

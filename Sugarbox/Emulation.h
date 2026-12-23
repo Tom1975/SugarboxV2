@@ -14,7 +14,8 @@
 #include "IUpdate.h"
 #include "Z80Desassember.h"
 
-#include "SCLPlayer.h"
+#include <queue>
+#include "CslScript.h"
 #include "Log.h"
 
 
@@ -188,7 +189,12 @@ public :
    void ChangeConfiguration(const char* config_name);
 
 
+   // CSL scripts (CslScript, CPCCore) : run one after the other on the emulation thread. By default a script runs
+   // at the speed of the emulation, with the screen, the sound and the user interface alive ; at full speed, it runs
+   // as fast as possible (the user interface waits for its end).
    void AddScript(std::filesystem::path& path);
+   void SetScriptFullSpeed(bool full_speed) { script_full_speed_ = full_speed; }
+   bool ScriptFullSpeed() const { return script_full_speed_; }
 
    void Lock();
    void Unlock();
@@ -267,8 +273,24 @@ protected:
    std::string current_path_;
 
    // Script
-   void ExecuteNextScript();
+   class CslHost : public ICslHost
+   {
+   public:
+      explicit CslHost(Emulation* emulation) : emulation_(emulation) {}
+      void RequestScreenshot(const std::filesystem::path& path) override;
+      void Log(const std::string& line) override;
+      bool OnSlice(uint64_t emulated_us) override;
+   private:
+      Emulation* emulation_;
+   };
+   void RunScripts();
+   bool WaitingScript();
+   // Between two slices : the commands waiting (user interface, debug server) go through
+   void LetCommandsThrough();
 
-   SCLPlayer script_player_;
+   IDisplay* display_ = nullptr;
+   std::mutex scripts_mutex_;
+   std::queue<std::filesystem::path> scripts_;
+   std::atomic<bool> script_full_speed_{ false };
    Log log_;
 };

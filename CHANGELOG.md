@@ -2,7 +2,9 @@
 
 What changes in each version of SugarboxV2. The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore).
 
-- [Next version](#next-version)
+- [2.3.2](#232--23122026)
+- [2.3.1](#231--19122026)
+- [2.3.0](#230--18122026)
 - [2.2.0](#220)
 - [2.1.1](#211)
 - [2.0.4](#204)
@@ -13,9 +15,95 @@ What changes in each version of SugarboxV2. The emulation core is [CPCCore](http
 
 ---
 
-## Next version
+## 2.3.2 — 23/12/2026
 
-Not released yet (`develop` branch).
+### Emulation
+
+- **CRTC 0**:
+  - the skew of R8 switches the R6 = 0 alternation of picture and border bytes off (CRTC LAB light beam demo);
+  - R5 additional lines: when C4 = R4 but the line ends without C9 = R9, the next C9 is still compared with R5, as
+    measured by the CRTC LAB;
+  - R6 = 0 with R0 = 0 borders the whole frame;
+  - a VSYNC blocked by R7 is allowed again at a line start only;
+  - interlace video mode with an odd R9: the extra line of the even rows comes from the C9 = R9 match of the line
+    before, and R8 = 0 written on that line ends the row.
+- **CRTC 0 and 2**: R6 = 0 on the first line of the frame gives one border byte, then one picture byte.
+- **CRTC 1**:
+  - with R6 = 0, the border can only be cancelled if C4 = R6 = 0 was already true on the last character of the
+    previous frame;
+  - a HSYNC ending on C0 = R2 gives a second HSYNC to the Gate Array, which takes the mode again.
+- **CRTC 1 and 2**: R4 or R9 written on the last character of a line (C0 = R0) still makes it the last line.
+- **CRTC 2**:
+  - C4 = R7 on the last character of a VSYNC no longer starts a second one;
+  - the additional lines (R5) go on after the last row, and the last one loads R12/R13;
+  - interlace video mode: the row address follows each row, and the additional interlace line shows the next row.
+- **CRTC 3 and 4**:
+  - R3 written while the HSYNC ends makes it longer (provisional model, to be measured);
+  - status register 2: bits 4 and 5 are the outputs of the C9 comparators, in interlace video mode too.
+- **Gate Array**: a 1 µs HSYNC ended by an OUTI no longer lets the mode change through.
+- **Disk controller**, found with Kevin Thacker's acid `fdctest`:
+  - SENSE INTERRUPT STATUS without a pending interrupt gives exactly #80;
+  - SCAN: the result phase comes when the sector is not found, and a byte #FF from the CPU matches any byte;
+  - FORMAT with a GAP 3 length of 0 ends (256 bytes, provisional model); without a disk, it gives the track, 2^N, SC
+    and N;
+  - ST0 gives the head of the command, also on a single sided drive;
+  - an overrun ends in a result phase.
+- **Disk controller**, found with breiztiger's `FDCTOUT` (251 commands checked on a real 6128):
+  - the data mark is searched in a window after the ID, and only the first mark found counts (missing or deleted
+    mark, a second preamble, a sector over the index);
+  - N = 0 reads 80 bytes and writes 128;
+  - a bad ID CRC, a track over the last one and the index pulse give the results of a real 6128 (ND, MA, DE, C);
+  - FORMAT ends at the index, READ ID and FORMAT give C = the present cylinder;
+  - SEEK and RECALIBRATE take the real step time: (16 - SRT) x 2.048 ms per track (`FDCTEMPS`), the head moves at
+    the step pulse, and a drive not ready during a seek ends it with NR.
+  - a data byte read late drops the next one and the sector ends on a data CRC error; OR comes only from 34 us
+    (`FDCTEMPS`, provisional model).
+  - after a motor cut, the drive is READY again on the second index pulse; a cut shorter than 1 ms is filtered
+    (`FDCTEMPS`, provisional model);
+  - the index pulse also goes by on an unformatted track of the image (Puffy's Saga, face B);
+  - the data register read in the command phase gives the command code, not ST3 (`FDCTEMPS`, provisional model).
+
+### Reliability
+
+- The memory of a disk or tape image is freed when it is ejected or replaced (it was kept until the end, a few MB at
+  each disk change); checked with AddressSanitizer on the disk, tape and loader tests.
+- VOC tapes: the loader no longer reads past the end of the file.
+
+### Frontends
+
+- Loading a snapshot while the emulation runs no longer opens the debugger window (SDL), nor tells a debug client that
+  the emulation has stopped.
+- CSL scripts (`-s`, menu, drag and drop) run on the CPCCore interpreter, the one of the tests (CSL 1.5, SSM 1.2:
+  `{...}` key groups, `\(KOF)`, `wait_ssm`, `wait_vsync`...): the old one of the application is gone. A script runs
+  at the speed of the emulation, with the screen, the sound and the menus alive; `--csl_full_speed` runs it as fast
+  as possible.
+
+### Tests
+
+- The test ROM of the [CRTC LAB](https://github.com/lambdamikel/cpc-crtc-lab) runs on CRTC 0, 1 and 2.
+- SHAKER: 2197 of the 2248 screens match the photos of real CPCs (CRTC 0 to 4). The 51 left are waiting for a
+  measure on a real machine, or have no photo.
+- The acid `fdctest` no longer hangs and runs through its whole table (22 tests pass, work in progress).
+- breiztiger's `FDCTOUT`: its 251 disk controller tests pass, as on a real 6128.
+- `CPCCORE_TEST_RECORD_DIR` saves the picture a screen test can find, to make a reference again (animated screens too).
+
+### Documentation
+
+- Shorter README, with a page per subject: [original dumps](docs/DUMPS.md), [accuracy](docs/ACCURACY.md),
+  [display](docs/DISPLAY.md), [peripherals](docs/DEVICES.md), usage, debugging, build. Screenshots.
+
+---
+
+## 2.3.1 — 19/12/2026
+
+### Fixes (macOS)
+
+- SDL frontend, when built on macOS: sharp picture on Retina screens, and the CRT shaders run through Vulkan (MoltenVK).
+- The build works with Qt 6.12, and the README explains the Homebrew `fmt` conflict.
+
+---
+
+## 2.3.0 — 18/12/2026
 
 ### Display
 
@@ -42,7 +130,7 @@ Not released yet (`develop` branch).
 - Each device has its own settings.
 - MF2 button.
 
-See [Peripherals](README.md#peripherals) for the list and the limits of each device.
+See [Peripherals](docs/DEVICES.md) for the list and the limits of each device.
 
 ### Emulation
 
@@ -67,6 +155,8 @@ See [Peripherals](README.md#peripherals) for the list and the limits of each dev
 ### Fixes
 
 - A Plus cartridge path written with `\` or `/` loads on every system.
+- CSL scripts: the emulation goes on after a script given with `-s`; `snapshot`, `key_output`, `key_delay` and the
+  directories work as specified.
 
 ### Tests
 

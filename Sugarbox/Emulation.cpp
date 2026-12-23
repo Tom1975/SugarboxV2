@@ -2,6 +2,7 @@
 #include <chrono>
 #include <thread>
 #include <sstream>
+#include <iostream>
 #include <fstream>
 
 #include "Emulation.h"
@@ -68,6 +69,7 @@ unsigned int Emulation::GetSpeed()
 void Emulation::Init( IDisplay* display, ISoundFactory* sound, IFrontendSound* sound_mixer, const char* current_path, SugarboxInitialisation& init)
 {
    sound_mixer_ = sound_mixer;
+   display_ = display;
    current_path_ = current_path;
    emulator_settings_.Init(&config_manager_, sound);
    emulator_settings_.Load("Sugarbox.ini");
@@ -210,15 +212,12 @@ void Emulation::EmulationLoop()
             break;
 
          case DBG_SCRIPT:
-            // Script running : one command, then the next one. Over, the emulation goes back to what it
-            // was doing before (running, or stopped in the debugger)
-            ExecuteNextScript();
-            if (!script_player_.WaitingScript())
-            {
-               stop_reason_ = IDebugerStopped::Step;
-               debug_pc_ = emulator_engine_->GetProc()->pc_;
-               debug_action_ = script_resume_action_;
-            }
+            // Scripts waiting : they run (CslScript drives the engine itself). Over, the emulation goes back to
+            // what it was doing before (running, or stopped in the debugger)
+            RunScripts();
+            stop_reason_ = IDebugerStopped::Step;
+            debug_pc_ = emulator_engine_->GetProc()->pc_;
+            debug_action_ = script_resume_action_;
             break;
          }
 
@@ -232,24 +231,14 @@ void Emulation::EmulationLoop()
          }
 
          // Script to be run ?
-         if (script_player_.WaitingScript() && debug_action_ != DBG_SCRIPT)
+         if (WaitingScript() && debug_action_ != DBG_SCRIPT)
          {
             script_resume_action_ = debug_action_;
             debug_action_ = DBG_SCRIPT;
          }
       }
 
-      // Commands waiting ? Let all of them through before going on: std::mutex is not
-      // fair, relocking straight away could starve them.
-      if (commands_waiting_ > 0)
-      {
-         Unlock();
-         while (commands_waiting_ > 0)
-         {
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
-         }
-         Lock();
-      }
+      LetCommandsThrough();
    }
    emulator_engine_->Stop();
    emulation_stopped_ = true;
@@ -292,10 +281,78 @@ Emulation::CommandLock::~CommandLock()
 }
 
 
-void Emulation::ExecuteNextScript ()
+void Emulation::LetCommandsThrough()
 {
-   // Is there any script left ?
-   script_player_.ExecuteNext();
+   // Commands waiting ? Let all of them through before going on: std::mutex is not
+   // fair, relocking straight away could starve them.
+   if (commands_waiting_ > 0)
+   {
+      Unlock();
+      while (commands_waiting_ > 0)
+      {
+         std::this_thread::sleep_for(std::chrono::microseconds(100));
+      }
+      Lock();
+   }
+}
+
+bool Emulation::WaitingScript()
+{
+   std::lock_guard<std::mutex> guard(scripts_mutex_);
+   return !scripts_.empty();
+}
+
+void Emulation::RunScripts()
+{
+   for (;;)
+   {
+      std::filesystem::path script;
+      {
+         std::lock_guard<std::mutex> guard(scripts_mutex_);
+         if (scripts_.empty()) return;
+         script = scripts_.front();
+         scripts_.pop();
+      }
+      // At full speed, nothing holds the engine back (sound buffer, VSYNC of the display) : the speed setting of the
+      // user comes back after the script
+      const bool full_speed = script_full_speed_;
+      const EmulatorEngine::SpeedLimit speed_limit = emulator_engine_->GetSpeedLimit();
+      if (full_speed) emulator_engine_->SetSpeedLimit(EmulatorEngine::E_FULL);
+
+      CslHost host(this);
+      CslScript csl(emulator_engine_, &host);
+      csl.RunFile(script);   // an error goes to the log of the host
+      if (full_speed) emulator_engine_->SetSpeedLimit(speed_limit);
+      if (!running_thread_) return;
+   }
+}
+
+void Emulation::CslHost::RequestScreenshot(const std::filesystem::path& path)
+{
+   // The frontend saves a PNG : the name gets its extension
+   std::filesystem::path file = path;
+   if (!file.has_extension()) file += ".png";
+   if (emulation_->display_ != nullptr) emulation_->display_->Screenshot(file.string().c_str());
+}
+
+void Emulation::CslHost::Log(const std::string& line)
+{
+   std::cout << "CSL : " << line << std::endl;
+}
+
+bool Emulation::CslHost::OnSlice(uint64_t emulated_us)
+{
+   // Paced as a slice of the emulation, by the speed setting (E_FULL while a script runs at full speed)
+   emulation_->emulator_engine_->HandleSyncro(static_cast<int>(emulated_us * 4));
+   // The user interface and the debug server keep working ; a pause holds the script
+   emulation_->LetCommandsThrough();
+   while (emulation_->pause_ && emulation_->running_thread_)
+   {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      emulation_->LetCommandsThrough();
+   }
+   // The application closes : the script stops
+   return emulation_->running_thread_;
 }
 
 void Emulation::Pause()
@@ -352,6 +409,7 @@ bool Emulation::LoadBin(const char* path_file)
 bool Emulation::LoadSnapshot(const char* file_path)
 {
    bool ok;
+   bool stopped;
    {
       const CommandLock lock(this);
       // Use LoadSnapshotNow() — loads immediately under the mutex.
@@ -359,15 +417,20 @@ bool Emulation::LoadSnapshot(const char* file_path)
       // never fires in DBG_BREAK state because HandleSnapshots() is only called from
       // RunFullSpeed / RunTimeSlice, so the snapshot would never actually load.
       ok = emulator_engine_->LoadSnapshotNow(file_path);
+
+      stopped = ok && debug_action_ == DBG_BREAK;
+      if (stopped)
+      {
+         stop_reason_ = IDebugerStopped::Pause;
+         debug_pc_ = emulator_engine_->GetProc()->pc_;
+      }
    }
 
-   if (ok)
+   // Loaded while stopped in the debugger : the emulation loop sees no transition to DBG_BREAK, so
+   // the debug UI (DebugDialog, MemoryDialog, etc.) is told here to refresh. While running, nothing
+   // has stopped : a notification would open the debugger, or tell a debug client it is paused.
+   if (stopped)
    {
-      // The emulation loop only fires NotifyStop when it detects a transition to
-      // DBG_BREAK, which never happens here (we load while already stopped).
-      // Force-notify so the debug UI (DebugDialog, MemoryDialog, etc.) refreshes.
-      stop_reason_ = IDebugerStopped::Pause;
-      debug_pc_ = emulator_engine_->GetProc()->pc_;
       for (auto& it : notifier_dbg_list_)
          it->NotifyStop(stop_reason_);
    }
@@ -948,8 +1011,8 @@ void Emulation::AddUpdateListener(IUpdate* listener)
 
 void Emulation::AddScript(std::filesystem::path& path)
 {
-   const CommandLock lock(this);
-   script_player_.LoadScript(path);
+   std::lock_guard<std::mutex> guard(scripts_mutex_);
+   scripts_.push(path);
    
 }
 

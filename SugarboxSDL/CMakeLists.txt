@@ -56,9 +56,6 @@ set(SHARED_SRCS
    ${SHARED_DIR}/Emulation.cpp
    ${SHARED_DIR}/ImageWriter.cpp
    ${SHARED_DIR}/Log.cpp
-   ${SHARED_DIR}/SCLPlayer.cpp
-   ${SHARED_DIR}/Script.cpp
-   ${SHARED_DIR}/ScriptContext.cpp
    ${SHARED_DIR}/Z80Desassember.cpp
    ${SHARED_DIR}/debugers/DebugCommand.cpp
    ${SHARED_DIR}/debugers/DebugServer.cpp
