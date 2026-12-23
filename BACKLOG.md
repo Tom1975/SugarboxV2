@@ -33,8 +33,13 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
 
 ### CPC+ (ASIC)
 
-- [ ] DMA sequencer: pauses with 1/2/3 channels, channel 2 interrupt (current model PROVISIONAL). *(measurement:
-  P12, P13, PLUSDMA2)*
+- [x] DMA sequencer: pauses with 1/2/3 channels (P12 matches), interrupt vector read with the vector on T3 of the
+  acknowledge (P13, P42 match; PROVISIONAL, CPCCore `fix/halt-snapshot-and-includes`).
+- [ ] DMA interrupt acknowledge about 1 µs later on the real Plus when several channels run (P43). *(measurement)*
+- [ ] PLUSDMA2: the yellow rectangle (channel 2 INT with 3 channels) is not on the real Plus, Sugarbox draws it.
+- [ ] DMA writes to the PSG make the Z80 wait up to 6 µs on an `OUT` to the PPI (P31, one window per channel, 8 µs
+  apart); Sugarbox never waits.
+- [x] 6128 Plus PPI port B bit 7 reads 1 without tape (`DE`, PROVISIONAL).
 - [x] Disabled Plus tests, all enabled: `andy` and `asicppi` (Plus PPI control port read), `asicraster` (the blue of
   the photo is the monitor), `asic_after_lock` (photo P39-P41: the ASIC takes an ink written by OUT on the Mode 2
   pixel 5 of the µs, §9.2.2).
@@ -42,6 +47,10 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
   2 µs after the HSYNC rise, measurement P35).
 
 ### Validation with test programs and demos
+
+- [ ] Emulator test suite driven by CSL: every screenshot test (Dumps, Plus, RealCpc cartridges, SHAKER, demos) as a
+  CSL script with its media and reference pictures, one generic runner, screenshot comparison with an edge margin
+  (no false failure for a border pixel), report with difference pictures, `--accept` to record references.
 
 - [ ] SHAKER pages to compare again with new photos; B1 #01D4 and D1 references to validate. *(measurement)*
 - [ ] HBL.DSK ("17 - Demos test"): check that it runs as on a real CPC, then make it a test (Dumps_Disk).
