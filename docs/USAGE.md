@@ -58,7 +58,8 @@ Sugarbox [options]
 
   -cfg, --config <name>    Load a machine configuration by name
   -cart, --cartridge <path> Insert a cartridge (.cpr)
-  -s, --csl <script>       Run a CSL script on start
+  -s, --csl <script>       Run a CSL script on start (at the speed of the emulation)
+  --csl_full_speed         Run that script as fast as possible
   -d, --debug              Start with debugger open and emulator paused
   --ds, --debug_server <port>  Start the TCP debug server on <port>
   --hide                   Run headless (no window — for CI / scripting)

@@ -117,7 +117,7 @@ Connectors, devices, configuration and UI: see `docs/PERIPHERALS.md`.
   `disk_dir` / `tape_dir` / `snapshot_dir`, `screenshot` with no extension saved as PNG, a line with only a comment.
 - [x] In debug mode, the wait for a command grew at each pause (100 → 350 ms): fixed by the custom speed fix
   (CPCCore #54); measured again: about 1 ms, the same after 6 pauses.
-- [ ] Two CSL interpreters: the application one (`Sugarbox/Script.cpp`, partial: no `\(KOF)`, no `{...}` groups,
+- [x] Two CSL interpreters: the application one (`Sugarbox/Script.cpp`, partial: no `\(KOF)`, no `{...}` groups,
   no `wait_ssm`, `vsync` option...) and the CPCCore one (`CslScript`, CSL 1.5, used by the tests): the application
   should use `CslScript`.
 - [ ] Qt screenshot (`CDisplay::Screenshot`): a white band at the top, the picture is cut.
