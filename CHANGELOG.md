@@ -2,7 +2,7 @@
 
 What changes in each version of SugarboxV2. The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore).
 
-- [2.3.2](#232) (in preparation)
+- [2.3.2](#232--23122026)
 - [2.3.1](#231--19122026)
 - [2.3.0](#230--18122026)
 - [2.2.0](#220)
@@ -15,9 +15,7 @@ What changes in each version of SugarboxV2. The emulation core is [CPCCore](http
 
 ---
 
-## 2.3.2
-
-In preparation.
+## 2.3.2 — 23/12/2026
 
 ### Emulation
 
