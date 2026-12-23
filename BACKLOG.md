@@ -61,7 +61,7 @@ current Sugarbox values are in [`CPCCore/UnitTests/RealCpc/README.md`](CPCCore/U
   configuration, SHIFT pressed before a pasted shifted character).
 - [x] Autorun not working: BaladeOutreRhin, Basun, LaBosseDesMath, UniqueMegademo, Zombi (CP/M boot disks, empty or
   unreadable files, decoy catalogues).
-- [ ] DSK loader: memory used by a loaded image is never freed.
+- [x] Disk and tape loaders: the memory of a loaded image is freed (AddressSanitizer, no leak left in the core).
 
 ### Expansions
 

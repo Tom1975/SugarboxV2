@@ -65,6 +65,12 @@ In preparation.
   - the index pulse also goes by on an unformatted track of the image (Puffy's Saga, face B);
   - the data register read in the command phase gives the command code, not ST3 (`FDCTEMPS`, provisional model).
 
+### Reliability
+
+- The memory of a disk or tape image is freed when it is ejected or replaced (it was kept until the end, a few MB at
+  each disk change); checked with AddressSanitizer on the disk, tape and loader tests.
+- VOC tapes: the loader no longer reads past the end of the file.
+
 ### Frontends
 
 - Loading a snapshot while the emulation runs no longer opens the debugger window (SDL), nor tells a debug client that
@@ -77,6 +83,7 @@ In preparation.
   measure on a real machine, or have no photo.
 - The acid `fdctest` no longer hangs and runs through its whole table (22 tests pass, work in progress).
 - breiztiger's `FDCTOUT`: its 251 disk controller tests pass, as on a real 6128.
+- `CPCCORE_TEST_RECORD_DIR` saves the picture a screen test can find, to make a reference again (animated screens too).
 
 ### Documentation
 
