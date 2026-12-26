@@ -24,6 +24,7 @@ What changes in each version of SugarboxV2. The emulation core is [CPCCore](http
   joystick 1 on the gamepad, by itself in gamescope or with `--steam`.
 - **Gamepad menu** (Back, View or Select): media browser, CPC keyboard, tape recorder, one saved state per media.
 - A gamepad plugged in is joystick 1 by default.
+- Fire 1 of the joysticks is the bit 4 of the keyboard matrix line, instead of the bit 6 (fire 3).
 - `--fullscreen` option.
 - Loading a disk or a tape from the command line no longer crashes.
 - Sugarbox can be started from any folder, and keeps its settings when its folder is read only (AppImage): they go to
