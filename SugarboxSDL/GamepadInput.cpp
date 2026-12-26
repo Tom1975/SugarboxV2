@@ -44,6 +44,17 @@ void GamepadInput::Configure(const AppSettings& settings)
       config_[joy] = settings.joysticks[joy];
       key_state_[joy] = 0;
    }
+   if (gamepad_expected_ && config_[0].source == AppSettings::JOY_NONE && config_[1].source != AppSettings::JOY_GAMEPAD)
+   {
+      config_[0].source = AppSettings::JOY_GAMEPAD;
+   }
+   Update();
+}
+
+void GamepadInput::SetSuspended(bool suspended)
+{
+   if (suspended == suspended_) return;
+   suspended_ = suspended;
    Update();
 }
 
@@ -162,6 +173,12 @@ void GamepadInput::Update()
       unsigned int state = 0;
       if (config_[joy].source == AppSettings::JOY_KEYBOARD) state = key_state_[joy];
       else if (assigned[joy] != nullptr) state = PadState(assigned[joy]->gamepad);
+
+      if (config_[joy].source == AppSettings::JOY_GAMEPAD)
+      {
+         ignored_[joy] = suspended_ ? state : (ignored_[joy] & state);
+         state &= ~ignored_[joy];
+      }
 
       if (state != sent_[joy] && keyboard_ != nullptr)
       {

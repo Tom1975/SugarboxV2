@@ -1,0 +1,64 @@
+[← SugarboxV2](../README.md)
+
+# Steam, Steam Deck and gamescope
+
+With the SDL frontend (**SugarboxV2SDL**), added to Steam as a non-Steam game.
+
+## Steam mode
+
+It starts by itself inside gamescope (so in the Game Mode of the Steam Deck), and with `--steam` everywhere else:
+
+- full screen, with everything in one window, and texts sized for the screen;
+- joystick 1 on the first gamepad, even if the settings give it nothing;
+- the media are chosen in the media browser, not in the file dialog of the system.
+
+## Gamepad
+
+| Button | In the game | In the menu |
+|--------|-------------|-------------|
+| D-pad, left stick | Joystick | Move |
+| A, X | Fire 1 | A: choose |
+| B, Y | Fire 2 | B: back. Y: parent folder (media browser) |
+| Back (View, Select) | Open the menu | Back to the game |
+
+The game waits while the menu is open, and runs behind the CPC keyboard and the tape recorder.
+
+- **Media browser**: A on a disk or a tape switches the CPC off and on, and starts it. To change disks in the middle of a
+  game, go right and choose *Insert in A*.
+- **Save / load the state**: one snapshot per media, in the `States` folder beside `Sugarbox.ini`.
+
+Saving a modified disk or tape still goes through the file dialog of the system: do it outside Game Mode.
+
+## Linux and Steam Deck
+
+1. Extract `SugarboxV2SDL-Linux-x86_64.tar.gz` in your home folder. The AppImage works too, but not in the Steam Linux
+   Runtime containers, where it cannot be mounted.
+2. In Steam (Desktop Mode on the Steam Deck): **Games > Add a Non-Steam Game to My Library > Browse**, and choose
+   `Sugarbox`.
+3. For a shortcut that starts a game, put its path in the **Launch options** of the shortcut:
+
+   ```
+   "/home/deck/cpc/game.dsk"
+   ```
+
+In Game Mode, gamescope is already there. On a desktop, run Sugarbox in it with these launch options:
+
+```
+gamescope -f -r 50 -- %command% "/home/me/cpc/game.dsk"
+```
+
+The binary needs glibc 2.38 or later. If Steam starts it in an older runtime, choose another one in **Properties >
+Compatibility**.
+
+## Windows
+
+gamescope does not exist on Windows. Add `Sugarbox.exe` as a non-Steam game, with these launch options:
+
+```
+--steam "D:\CPC\game.dsk"
+```
+
+## 50 Hz
+
+A CPC draws 50 frames per second: on a 60 Hz screen, scrolling is not regular. Set the screen to 50 Hz (on the Steam
+Deck, in the performance menu), or use a variable refresh rate: see [Display](DISPLAY.md).

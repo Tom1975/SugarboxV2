@@ -44,6 +44,7 @@ public:
    void Open();
    bool IsOpen() const { return open_; }
    // The window has the keyboard : the keys are not for the CPC
+   void Close() { open_ = false; }
    bool HasFocus() const { return open_ && has_focus_; }
    // Main thread, in the ImGui frame
    void Draw();

@@ -10,8 +10,10 @@ class CpcKeyboardWindow
 public:
    void Init(Emulation* emulation) { emulation_ = emulation; }
    void Open() { open_ = true; }
+   void Close() { open_ = false; }
    bool IsOpen() const { return open_; }
-   void Draw();
+   // gamepad : the keys are chosen with the D-pad and pressed with A ; the window is at the bottom of the screen
+   void Draw(bool gamepad = false);
 
 protected:
    // Pressed keys of the matrix, as sent

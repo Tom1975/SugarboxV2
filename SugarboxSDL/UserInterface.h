@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -25,11 +26,14 @@ class SDLSound;
 class IUserInterfaceHost : public ISettingsHost
 {
 public:
-   // drive : the drive of a disk
-   virtual void LoadMedia(const std::string& path, int drive = 0) = 0;
+   // drive : the drive of a disk. restart : the machine is switched off and on before a disk or a tape, whose program
+   // starts whatever was running
+   virtual void LoadMedia(const std::string& path, int drive = 0, bool restart = false) = 0;
    virtual void ToggleFullScreen() = 0;
    virtual bool IsFullScreen() = 0;
    virtual void Quit() = 0;
+   // Folder where the emulator writes its own files (Sugarbox.ini...)
+   virtual std::string GetUserFolder() = 0;
 };
 
 // Menu bar, status bar and file dialogs of the SDL frontend, drawn with Dear ImGui over the
@@ -45,11 +49,20 @@ public:
    };
 
    // layout_file : where the places of the windows are kept (nullptr : not kept)
+   // single_window : everything stays in the main window, with larger texts, and the media are chosen in the media
+   // browser (gamescope shows one window at a time, and has no file dialog)
    bool Init(SDL_Window* window, SDLDisplay* display, Emulation* emulation, SDLSound* sound, IUserInterfaceHost* host, float scale,
-      const char* layout_file);
+      const char* layout_file, bool single_window = false);
    void Shutdown();
 
    bool IsReady() const { return initialised_; }
+
+   // Back (View, Select) on a gamepad : opens the menu made for it, or goes back to the game
+   void ToggleGamepadMenu();
+   // The gamepads drive the interface, not the CPC
+   bool UsesGamepad() const { return gamepad_ui_ || pending_action_ != nullptr; }
+   // The media just loaded : the states of the gamepad menu are kept for each media
+   void SetCurrentMedia(const std::string& path) { current_media_ = path; }
 
    void ProcessEvent(const SDL_Event& event);
    // A file dropped at (x, y) of the main window (pixels of the window) : the drive of the toolbar button under it,
@@ -85,9 +98,10 @@ public:
    // draw it, at the size shown (else the picture of the CPC, 768 x 544)
    void QuickScreenshot(bool shown = false);
 
-   // The media in the drive / the tape player is about to be replaced : false to keep it
-   bool ConfirmDiskChange(int drive);
-   bool ConfirmTapeChange();
+   // The media in the drive / the tape player is about to be replaced : the action runs now, or once the user accepts
+   // to lose the changes
+   void BeforeDiskChange(int drive, std::function<void()> action);
+   void BeforeTapeChange(std::function<void()> action);
 
    // IDisplayOverlay
    void Prepare(SDL_GPUCommandBuffer* command_buffer) override;
@@ -126,7 +140,15 @@ protected:
    void OpenDialog(DialogKind kind, int drive = 0);
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResult(const DialogResult& result);
-   bool Confirm(const char* message);
+   void Confirm(const char* message, std::function<void()> action);
+   // The question of Confirm, in the main window (single_window)
+   void DrawQuestion();
+   void DrawGamepadMenu();
+   void LeaveGamepadMenu();
+   // The game waits while the menu of the gamepad is over it
+   void PauseForMenu(bool pause);
+   // Snapshot of the gamepad menu, for the current media
+   std::string GetStatePath() const;
    void Screenshot(const std::string& path, bool shown = false);
    // Shown for a few seconds in the status bar
    void ShowMessage(const std::string& message);
@@ -191,6 +213,14 @@ protected:
    std::vector<SDL_DialogFileFilter> disk_save_filters_;
    std::string media_pattern_;
    std::vector<SDL_DialogFileFilter> media_filters_;
+
+   bool single_window_ = false;
+   bool gamepad_ui_ = false;
+   bool menu_shown_ = false;
+   bool paused_by_menu_ = false;
+   std::string current_media_;
+   std::string question_;
+   std::function<void()> pending_action_;
 
    std::mutex results_mutex_;
    std::vector<DialogResult> results_;

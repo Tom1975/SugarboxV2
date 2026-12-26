@@ -145,9 +145,17 @@ void MediaBrowser::ReadCatalogue(const std::string& path)
    delete disk;
 }
 
-MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings)
+bool MediaBrowser::IsOpened() const
+{
+   // Chosen without the mouse : by the gamepad
+   return ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)
+      || (gamepad_ && !ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left));
+}
+
+MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings, bool gamepad)
 {
    Action action;
+   gamepad_ = gamepad;
    if (!open_) return action;
 
    if (!folder_read_)
@@ -160,9 +168,17 @@ MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings)
 
    const float font = ImGui::GetFontSize();
    ImGui::SetNextWindowSize(ImVec2(font * 46.0f, font * 28.0f), ImGuiCond_FirstUseEver);
+   if (gamepad)
+   {
+      const ImGuiViewport* viewport = ImGui::GetMainViewport();
+      ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.94f, viewport->Size.y * 0.9f));
+      ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+   }
    const std::string title = std::string(Tr("Media browser")) + "###mediabrowser";
    if (ImGui::Begin(title.c_str(), &open_))
    {
+      if (ImGui::IsWindowAppearing()) focus_list_ = gamepad;
+      if (gamepad) ImGui::TextDisabled("%s", Tr("A : open.   Y : parent folder.   Right : details.   B : back to the menu."));
       if (ImGui::BeginTable("##browser", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
       {
          ImGui::TableSetupColumn(Tr("files"), ImGuiTableColumnFlags_WidthStretch, 0.55f);
@@ -195,7 +211,8 @@ MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings)
 void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
 {
    std::filesystem::path go_to;
-   if (ImGui::ArrowButton("##up", ImGuiDir_Up) && folder_.has_parent_path() && folder_.parent_path() != folder_) go_to = folder_.parent_path();
+   const bool up = ImGui::ArrowButton("##up", ImGuiDir_Up) || (gamepad_ && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false));
+   if (up && folder_.has_parent_path() && folder_.parent_path() != folder_) go_to = folder_.parent_path();
    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr("Parent folder"));
    ImGui::SameLine();
    ImGui::SetNextItemWidth(-FLT_MIN);
@@ -228,18 +245,25 @@ void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
          {
             if (entry.folder)
             {
-               if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) go_to = entry.path;
+               if (IsOpened()) go_to = entry.path;
             }
             else
             {
                selected_ = full;
-               if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+               if (IsOpened())
                {
                   action.kind = Action::OPEN;
                   action.path = full;
                }
             }
          }
+         if (focus_list_)
+         {
+            focus_list_ = false;
+            ImGui::SetKeyboardFocusHere(-1);
+         }
+         // The media under the gamepad cursor is the one of the preview
+         if (gamepad_ && !entry.folder && ImGui::IsItemFocused()) selected_ = full;
          const MediaKind kind = entry.folder ? MEDIA_UNKNOWN : KindOf(entry.path);
          const ImU32 colour = ImGui::GetColorU32(entry.folder ? ImGuiCol_CheckMark : ImGuiCol_TextDisabled);
          ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -264,6 +288,7 @@ void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
    if (!go_to.empty())
    {
       ReadFolder(go_to.lexically_normal());
+      focus_list_ = gamepad_;
       settings.browser_folder = folder_.u8string();
    }
 }
@@ -284,7 +309,7 @@ void MediaBrowser::DrawRecent(AppSettings& settings, Action& action)
          if (ImGui::Selectable(file.filename().u8string().c_str(), selected_ == path, ImGuiSelectableFlags_AllowDoubleClick))
          {
             selected_ = path;
-            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            if (IsOpened())
             {
                action.kind = Action::OPEN;
                action.path = path;

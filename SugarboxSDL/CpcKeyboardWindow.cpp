@@ -152,7 +152,7 @@ void CpcKeyboardWindow::ReleaseAll()
    Send(none);
 }
 
-void CpcKeyboardWindow::Draw()
+void CpcKeyboardWindow::Draw(bool gamepad)
 {
    static_assert(sizeof(kKeys) / sizeof(kKeys[0]) <= sizeof(latched_) / sizeof(latched_[0]), "latched_ too small");
    if (!open_)
@@ -163,8 +163,22 @@ void CpcKeyboardWindow::Draw()
 
    const float font = ImGui::GetFontSize();
    ImGui::SetNextWindowSize(ImVec2(font * 2.4f * kWidthInKeys + font * 1.5f, font * 2.4f * kRows + font * 4.5f), ImGuiCond_FirstUseEver);
+   ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar;
+   if (gamepad)
+   {
+      const ImGuiViewport* viewport = ImGui::GetMainViewport();
+      const float width = viewport->Size.x * 0.9f;
+      const float height = std::fmin(viewport->Size.y * 0.6f, width / kWidthInKeys * kRows + font * 5.0f);
+      ImGui::SetNextWindowSize(ImVec2(width, height));
+      ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x + viewport->Size.x * 0.5f, viewport->Pos.y + viewport->Size.y - font * 0.5f),
+         ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+   }
+   else
+   {
+      flags |= ImGuiWindowFlags_NoFocusOnAppearing;
+   }
    const std::string title = std::string(Tr("CPC keyboard")) + "###cpckeyboard";
-   if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoFocusOnAppearing))
+   if (!ImGui::Begin(title.c_str(), &open_, flags))
    {
       // Folded : nothing stays pressed
       ReleaseAll();
@@ -172,7 +186,8 @@ void CpcKeyboardWindow::Draw()
       return;
    }
    ImGui::PushTextWrapPos(0.0f);
-   ImGui::TextDisabled("%s", Tr("Click : the key is held while the button is. SHIFT, CONTROL : until the next key. Right click : held until the next right click."));
+   if (gamepad) ImGui::TextDisabled("%s", Tr("A : press the key. SHIFT, CONTROL : until the next key. B : back to the menu. Back : back to the game."));
+   else ImGui::TextDisabled("%s", Tr("Click : the key is held while the button is. SHIFT, CONTROL : until the next key. Right click : held until the next right click."));
    ImGui::PopTextWrapPos();
 
    // The size of a key follows the width of the window
@@ -192,11 +207,14 @@ void CpcKeyboardWindow::Draw()
       const ImVec2 size(key.width * unit - gap, unit - gap);
       ImGui::SetCursorScreenPos(min);
       ImGui::PushID(index);
-      ImGui::InvisibleButton("##key", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-      const bool held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+      ImGui::InvisibleButton("##key", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_EnableNav);
+      // RETURN is chosen first (the part of the key that has the label)
+      if (gamepad && key.line == 2 && key.bit == 2 && key.label[0] != 0) ImGui::SetItemDefaultFocus();
+      const bool pad_down = gamepad && ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown);
+      const bool held = ImGui::IsItemActive() && (ImGui::IsMouseDown(ImGuiMouseButton_Left) || pad_down);
       const bool hovered = ImGui::IsItemHovered();
       if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) latched_[index] = !latched_[index];
-      else if (key.kind == KEY_MODIFIER && ImGui::IsItemClicked(ImGuiMouseButton_Left)) latched_[index] = !latched_[index];
+      else if (key.kind == KEY_MODIFIER && (ImGui::IsItemClicked(ImGuiMouseButton_Left) || (pad_down && ImGui::IsItemActivated()))) latched_[index] = !latched_[index];
       if (key.kind != KEY_MODIFIER && ImGui::IsItemDeactivated()) character_released = true;
       ImGui::PopID();
 

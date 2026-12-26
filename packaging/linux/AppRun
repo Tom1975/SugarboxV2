@@ -2,8 +2,14 @@
 # Fix CWD so Sugarbox finds ROM/, CONF/, etc. via std::filesystem::current_path().
 SELF=$(readlink -f "$0")
 HERE="${SELF%/*}"
+# The files given are relative to the folder left
+ARGS=()
+for arg in "$@"; do
+   if [ -f "$arg" ]; then arg=$(readlink -f -- "$arg"); fi
+   ARGS+=("$arg")
+done
 cd "$HERE/usr"
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_PLUGIN_PATH="$HERE/usr/plugins"
 export QT_QPA_PLATFORM_PLUGIN_PATH="$HERE/usr/plugins/platforms"
-exec "$HERE/usr/Sugarbox" "$@"
+exec "$HERE/usr/Sugarbox" "${ARGS[@]}"

@@ -78,7 +78,8 @@ public :
    virtual void DiskRunning(bool on);
    virtual void TrackChanged(int nb_tracks);
 
-   virtual void Init(IDisplay* display, ISoundFactory* sound, IFrontendSound* sound_mixer, const char* current_path, SugarboxInitialisation& init);
+   virtual void Init(IDisplay* display, ISoundFactory* sound, IFrontendSound* sound_mixer, const char* current_path, SugarboxInitialisation& init,
+      const char* ini_file = "Sugarbox.ini");
    virtual void Stop();
    virtual void HardReset();
    virtual void Pause();
