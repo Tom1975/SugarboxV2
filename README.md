@@ -98,6 +98,12 @@ chmod +x SugarboxV2Qt-Linux-x86_64.AppImage
 ./SugarboxV2Qt-Linux-x86_64.AppImage
 ```
 
+`SugarboxV2SDL-Linux-x86_64.tar.gz` is the SDL frontend as a plain folder: extract it and run `Sugarbox`.
+
+### Steam and Steam Deck
+
+The SDL frontend can be added to Steam, and played with a gamepad: [docs/STEAM.md](docs/STEAM.md).
+
 ### macOS
 
 Extract the `.tar.gz` archive and open `Sugarbox.app`.
@@ -165,6 +171,7 @@ Every change, version by version: [CHANGELOG.md](CHANGELOG.md).
 | | |
 |---|---|
 | [Usage](docs/USAGE.md) | Menus, keys, command line |
+| [Steam](docs/STEAM.md) | Steam, Steam Deck, gamescope, gamepad menu |
 | [Original dumps](docs/DUMPS.md) | Disk and tape formats, protections |
 | [Accuracy](docs/ACCURACY.md) | Emulated chips, tests, known differences |
 | [Display](docs/DISPLAY.md) | G-Sync, CRT shaders |

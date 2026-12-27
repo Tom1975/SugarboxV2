@@ -5,9 +5,14 @@ namespace
    // Half of the stick travel
    const Sint16 kDeadZone = 16000;
 
+   // Fire 1 and 2 : the bits 4 and 5 of the line of the joystick in the keyboard matrix (CPCWiki), the ones the games
+   // read. In the core, joy_but1 is the bit 6 (fire 3), joy_but2 the bit 5 and joy_but3 the bit 4.
+   const unsigned int kFire1 = IKeyboardHandler::joy_but3;
+   const unsigned int kFire2 = IKeyboardHandler::joy_but2;
+
    const unsigned int kKeyBits[AppSettings::KEY_COUNT] = {
       IKeyboardHandler::joy_up, IKeyboardHandler::joy_down, IKeyboardHandler::joy_left,
-      IKeyboardHandler::joy_right, IKeyboardHandler::joy_but1, IKeyboardHandler::joy_but2 };
+      IKeyboardHandler::joy_right, kFire1, kFire2 };
 }
 
 GamepadInput::~GamepadInput()
@@ -44,6 +49,17 @@ void GamepadInput::Configure(const AppSettings& settings)
       config_[joy] = settings.joysticks[joy];
       key_state_[joy] = 0;
    }
+   if (gamepad_expected_ && config_[0].source == AppSettings::JOY_NONE && config_[1].source != AppSettings::JOY_GAMEPAD)
+   {
+      config_[0].source = AppSettings::JOY_GAMEPAD;
+   }
+   Update();
+}
+
+void GamepadInput::SetSuspended(bool suspended)
+{
+   if (suspended == suspended_) return;
+   suspended_ = suspended;
    Update();
 }
 
@@ -129,8 +145,8 @@ unsigned int GamepadInput::PadState(SDL_Gamepad* gamepad) const
    if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_DOWN) || y > kDeadZone) state |= IKeyboardHandler::joy_down;
    if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_LEFT) || x < -kDeadZone) state |= IKeyboardHandler::joy_left;
    if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || x > kDeadZone) state |= IKeyboardHandler::joy_right;
-   if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH) || SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_WEST)) state |= IKeyboardHandler::joy_but1;
-   if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_EAST) || SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_NORTH)) state |= IKeyboardHandler::joy_but2;
+   if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_SOUTH) || SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_WEST)) state |= kFire1;
+   if (SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_EAST) || SDL_GetGamepadButton(gamepad, SDL_GAMEPAD_BUTTON_NORTH)) state |= kFire2;
    return state;
 }
 
@@ -162,6 +178,12 @@ void GamepadInput::Update()
       unsigned int state = 0;
       if (config_[joy].source == AppSettings::JOY_KEYBOARD) state = key_state_[joy];
       else if (assigned[joy] != nullptr) state = PadState(assigned[joy]->gamepad);
+
+      if (config_[joy].source == AppSettings::JOY_GAMEPAD)
+      {
+         ignored_[joy] = suspended_ ? state : (ignored_[joy] & state);
+         state &= ~ignored_[joy];
+      }
 
       if (state != sent_[joy] && keyboard_ != nullptr)
       {

@@ -2,6 +2,7 @@
 
 What changes in each version of SugarboxV2. The emulation core is [CPCCore](https://github.com/Tom1975/CPCCore).
 
+- [Next version](#next-version)
 - [2.3.2](#232--23122026)
 - [2.3.1](#231--19122026)
 - [2.3.0](#230--18122026)
@@ -12,6 +13,25 @@ What changes in each version of SugarboxV2. The emulation core is [CPCCore](http
 - [2.0.2](#202--29112023)
 - [2.0.1](#201--26052023)
 - [2.0.0](#200--13042023)
+
+---
+
+## Next version
+
+### SDL frontend
+
+- **Steam and gamescope** ([docs/STEAM.md](docs/STEAM.md)): full screen, everything in one window, larger texts and
+  joystick 1 on the gamepad, by itself in gamescope or with `--steam`.
+- **Gamepad menu** (Start, or Back, View, Select): media browser, CPC keyboard, tape recorder, one saved state per media,
+  all the menus and the settings. Files, questions and texts (with a keyboard on the screen) need no mouse either, and the
+  right stick moves a pointer.
+- A gamepad plugged in is joystick 1 by default.
+- Fire 1 of the joysticks is the bit 4 of the keyboard matrix line, instead of the bit 6 (fire 3).
+- `--fullscreen` option.
+- Loading a disk or a tape from the command line no longer crashes.
+- Sugarbox can be started from any folder, and keeps its settings when its folder is read only (AppImage): they go to
+  the folder of the user.
+- Linux: also as a `.tar.gz` archive.
 
 ---
 

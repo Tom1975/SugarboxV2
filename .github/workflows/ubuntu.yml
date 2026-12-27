@@ -91,6 +91,12 @@ jobs:
         cp packaging/linux/AppRun AppDir/AppRun
         chmod +x AppDir/AppRun
 
+    # The SDL frontend needs no library of its own : also as a plain folder, for the containers where an AppImage cannot
+    # be mounted (Steam Linux Runtime)
+    - name: Build the archive
+      if: matrix.frontend == 'SDL'
+      run: tar czf SugarboxV2SDL-Linux-x86_64.tar.gz --exclude=./include --exclude=./lib --transform 's,^\.,SugarboxV2SDL,' -C AppDir/usr .
+
     - name: Build AppImage
       env:
         QMAKE: /usr/bin/qmake6
@@ -108,4 +114,6 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: SugarboxV2${{ matrix.frontend }}-Ubuntu
-        path: SugarboxV2*.AppImage
+        path: |
+          SugarboxV2*.AppImage
+          SugarboxV2*.tar.gz

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -73,10 +74,11 @@ namespace
       const char* GetNextSoundName() override { return nullptr; }
 
       // IUserInterfaceHost
-      void LoadMedia(const std::string& path, int drive = 0) override;
+      void LoadMedia(const std::string& path, int drive = 0, bool restart = false) override;
       void ToggleFullScreen() override;
       bool IsFullScreen() override;
       void Quit() override { running_ = false; }
+      std::string GetUserFolder() override;
 
       // ISettingsHost
       AppSettings& GetSettings() override { return settings_; }
@@ -90,6 +92,9 @@ namespace
 
    protected:
       bool ParseCommandLine(int argc, char* argv[]);
+      // The folder of the data (ROM, CONF...) becomes the current one, and the one of Sugarbox.ini is chosen
+      void FindFolders();
+      void ShowSteamWelcome();
       void HandleEvent(const SDL_Event& event);
       void UpdateStatistics();
       void RenderFrame();
@@ -100,6 +105,7 @@ namespace
       void StartDebugServer();
       void LoadMachines();
       void SaveSettingsAtExit();
+      void MediaLoaded(const std::string& path);
 
       SDL_Window* window_ = nullptr;
       SDLDisplay display_;
@@ -122,6 +128,17 @@ namespace
 
       SugarboxInitialisation init_ = {};
       std::vector<std::string> media_to_load_;
+      bool full_screen_ = false;
+      // Started from Steam, or in gamescope : full screen, a single window, a gamepad
+      bool steam_mode_ = false;
+      // Steam mode : the menu, or how to open it, is shown once a gamepad is there
+      bool welcomed_ = false;
+      bool gamepad_missing_ = false;
+      Uint64 start_time_ = 0;
+      // Sugarbox.ini, and the places of the windows : in the data folder, or in the folder of the user when the data
+      // folder is read only (AppImage)
+      std::string ini_file_ = "Sugarbox.ini";
+      std::string layout_file_ = "SugarboxSDL.layout.ini";
       // Speed limit from the command line (empty : the one of the preferences)
       std::string speed_;
       bool running_ = true;
@@ -151,10 +168,14 @@ namespace
          "  --ds, --debug_server <port>  Debug server (VS Code debug adapter) on this port\n"
          "  --speed <mode>        gsync, vsync, sound, full, or a percentage\n"
          "                        (default : the one of the settings, G-Sync if not set)\n"
+         "  -f, --fullscreen      Start in full screen\n"
+         "  --steam               Started from Steam : full screen, a single window, joystick 1 on\n"
+         "                        the gamepad (always so in gamescope)\n"
          "  media                 Disk, tape, snapshot... to load\n"
          "Options can be written --option value or --option=value.\n"
          "Alt+Enter : full screen (the menu comes with the mouse at the top of the screen)\n"
-         "F12 : screenshot (in Pictures/Sugarbox), Shift+F12 : as shown, with the display effects";
+         "F12 : screenshot (in Pictures/Sugarbox), Shift+F12 : as shown, with the display effects\n"
+         "Back (View, Select) on a gamepad : menu";
 
       for (int i = 1; i < argc; i++)
       {
@@ -180,6 +201,8 @@ namespace
          else if (arg == "--cart" || arg == "--cartridge") init_._cart_inserted = value();
          else if (arg == "-d" || arg == "--debug") init_._debug_start = true;
          else if (arg == "--hide" || arg == "-hide") init_._no_show = true;
+         else if (arg == "-f" || arg == "--fullscreen") full_screen_ = true;
+         else if (arg == "--steam") steam_mode_ = true;
          else if (arg == "--ds" || arg == "-ds" || arg == "--debug_server")
          {
             init_._dbs_server = value();
@@ -219,13 +242,69 @@ namespace
       return true;
    }
 
+   void SugarboxSDL::FindFolders()
+   {
+      namespace fs = std::filesystem;
+      std::error_code error;
+      // Started from another folder (a shortcut, a launcher) : the data are beside the program
+      if (!fs::is_directory("CONF", error))
+      {
+         const char* base = SDL_GetBasePath();
+         const fs::path base_path = base != nullptr ? fs::u8path(base) : fs::path();
+         if (base != nullptr && fs::is_directory(base_path / "CONF", error))
+         {
+            // The files of the command line are relative to the folder left
+            auto keep = [](const fs::path& path) {
+               std::error_code path_error;
+               return (!path.empty() && path.is_relative() && fs::exists(path, path_error)) ? fs::absolute(path, path_error) : path;
+            };
+            for (auto& media : media_to_load_) media = keep(fs::u8path(media)).u8string();
+            init_._cart_inserted = keep(init_._cart_inserted);
+            init_._script_to_run = keep(init_._script_to_run);
+            fs::current_path(base_path, error);
+         }
+      }
+
+      // Hidden (tests) : nothing is written
+      if (init_._no_show || std::ofstream(ini_file_, std::ios::app).good()) return;
+      char* user = SDL_GetPrefPath(nullptr, "Sugarbox");
+      if (user == nullptr) return;
+      const fs::path folder = fs::u8path(user);
+      SDL_free(user);
+      if (!fs::exists(folder / ini_file_, error)) fs::copy_file(ini_file_, folder / ini_file_, error);
+      ini_file_ = (folder / ini_file_).string();
+      layout_file_ = (folder / layout_file_).string();
+   }
+
+   std::string SugarboxSDL::GetUserFolder()
+   {
+      return std::filesystem::absolute(std::filesystem::path(ini_file_)).parent_path().u8string();
+   }
+
    int SugarboxSDL::Run(int argc, char* argv[])
    {
       if (!ParseCommandLine(argc, argv)) return 0;
+      FindFolders();
+      // Set by gamescope for the programs it runs
+      const char* gamescope = SDL_getenv("GAMESCOPE_WAYLAND_DISPLAY");
+      if (gamescope != nullptr && gamescope[0] != 0) steam_mode_ = true;
+      if (init_._no_show) steam_mode_ = false;
 
       SDL_SetAppMetadata("Sugarbox", SUGARBOX_VERSION, "org.sugarbox.emulator");
       // Read before the emulation : the window and the speed come from them
-      settings_.Load("Sugarbox.ini");
+      settings_.Load(ini_file_.c_str());
+      if (steam_mode_ && settings_.browser_folder.empty())
+      {
+         // No keyboard to type a path : the media are looked for from the folder of the one given, else from the home one
+         const char* home = SDL_GetUserFolder(SDL_FOLDER_HOME);
+         if (!media_to_load_.empty())
+         {
+            settings_.browser_folder = std::filesystem::absolute(std::filesystem::u8path(media_to_load_[0])).parent_path().u8string();
+         }
+         else if (home != nullptr) settings_.browser_folder = home;
+      }
+      // The interface draws its own keyboard for the gamepad : not the one of Steam over it
+      if (steam_mode_) SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
       if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
       {
          SDL_Log("SDL_Init failed : %s", SDL_GetError());
@@ -257,7 +336,7 @@ namespace
       {
          SDL_SetWindowPosition(window_, settings_.window_x, settings_.window_y);
       }
-      if (window_ != nullptr && settings_.start_full_screen && !init_._no_show)
+      if (window_ != nullptr && (settings_.start_full_screen || full_screen_ || steam_mode_) && !init_._no_show)
       {
          SDL_SetWindowFullscreen(window_, true);
       }
@@ -277,9 +356,10 @@ namespace
 
       // The emulation reads its files (ROM, CONF, Keyboards, Sugarbox.ini) from the current directory
       const std::string current_path = std::filesystem::current_path().string();
-      emulation_.Init(&display_, this, &sound_, current_path.c_str(), init_);
+      emulation_.Init(&display_, this, &sound_, current_path.c_str(), init_, ini_file_.c_str());
       sound_.SetEmulation(emulation_.GetEngine());
       keyboard_ = emulation_.GetKeyboardHandler();
+      gamepads_.SetGamepadExpected(steam_mode_);
       gamepads_.Init(keyboard_);
       emulation_.AddNotifierDbg(this);
       StartDebugServer();
@@ -318,14 +398,9 @@ namespace
          emulation_.SetScriptFullSpeed(init_._script_full_speed);
          emulation_.AddScript(init_._script_to_run);
       }
-      for (const auto& media : media_to_load_)
-      {
-         LoadMedia(media);
-      }
-
       // Places of the debugger windows (not when hidden : tests)
       if (display_.GetDevice() != nullptr
-         && ui_.Init(window_, &display_, &emulation_, &sound_, this, scale, init_._no_show ? nullptr : "SugarboxSDL.layout.ini"))
+         && ui_.Init(window_, &display_, &emulation_, &sound_, this, scale, init_._no_show ? nullptr : layout_file_.c_str(), steam_mode_))
       {
          // Started in break : the debugger is shown
          if (init_._debug_start && debug_server_ == nullptr) ui_.OpenDebugger();
@@ -341,14 +416,21 @@ namespace
       {
          SDL_Log("User interface creation failed : %s", SDL_GetError());
       }
+      // After the interface, which is asked before a disk or a tape is replaced
+      for (const auto& media : media_to_load_)
+      {
+         LoadMedia(media);
+      }
 
+      start_time_ = SDL_GetTicks();
       // Main loop : woken by the events, and by each frame handed over by the emulation.
       // The frames of the emulation set the pace of the screen (variable refresh rate) : the
       // interface is drawn with them, never between two of them. Without them (pause, break),
       // it is drawn 25 times per second.
-      const Uint64 idle_period = 40;
       while (running_)
       {
+         // The pointer and the menus of the gamepad follow it closely
+         const Uint64 idle_period = ui_.UsesGamepad() ? 16 : 40;
          SDL_Event event;
          if (SDL_WaitEventTimeout(&event, static_cast<Sint32>(idle_period)))
          {
@@ -358,7 +440,9 @@ namespace
                HandleEvent(event);
             }
          }
+         ShowSteamWelcome();
          ui_.HandleDialogResults();
+         gamepads_.SetSuspended(ui_.UsesGamepad());
          UpdateStatistics();
          if (frame_due_ || SDL_GetTicks() - last_render_ >= idle_period)
          {
@@ -388,6 +472,24 @@ namespace
       return 0;
    }
 
+   void SugarboxSDL::ShowSteamWelcome()
+   {
+      // The time for the CPC to start, and for the gamepads to be found
+      const Uint64 kDelay = 2000;
+      if (!steam_mode_ || welcomed_ || SDL_GetTicks() - start_time_ < kDelay) return;
+      const bool gamepad = !gamepads_.GetNames().empty();
+      if (!gamepad)
+      {
+         if (!gamepad_missing_) ui_.Notify(Tr("No gamepad found. In Steam : properties of the shortcut, Controller, Enable Steam Input."));
+         gamepad_missing_ = true;
+         return;
+      }
+      welcomed_ = true;
+      // Nothing to play yet : the menu is where to begin
+      if (media_to_load_.empty() && !ui_.UsesGamepad()) ui_.ToggleGamepadMenu();
+      else ui_.Notify(Tr("Start or View (Back) : menu"));
+   }
+
    void SugarboxSDL::HandleEvent(const SDL_Event& event)
    {
       if (event.type == display_.GetFrameEventType())
@@ -404,6 +506,11 @@ namespace
 
       switch (event.type)
       {
+      case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+         // Two buttons, which are not on the joystick of the CPC : Steam or a handheld may keep one for itself
+         if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || event.gbutton.button == SDL_GAMEPAD_BUTTON_START) ui_.ToggleGamepadMenu();
+         break;
+
       case SDL_EVENT_QUIT:
          running_ = false;
          break;
@@ -700,7 +807,7 @@ namespace
          emulation_.ToggleAutoload();
       }
       // Hidden (tests) : the preferences are read, never written
-      if (!init_._no_show) settings_.Save("Sugarbox.ini");
+      if (!init_._no_show) settings_.Save(ini_file_.c_str());
    }
 
    // What changes while running : the window, the disks in the drives
@@ -718,7 +825,7 @@ namespace
          const char* path = emulation_.IsDiskPresent(drive) ? fdc->GetDiskPath(drive) : nullptr;
          settings_.disks[drive] = (path != nullptr) ? path : "";
       }
-      settings_.Save("Sugarbox.ini");
+      settings_.Save(ini_file_.c_str());
    }
 
    void SugarboxSDL::StartDebugServer()
@@ -744,7 +851,7 @@ namespace
    }
 
    // Same handling as the drop on the Qt window
-   void SugarboxSDL::LoadMedia(const std::string& path, int drive)
+   void SugarboxSDL::LoadMedia(const std::string& path, int drive, bool restart)
    {
       DataContainer* container = emulation_.CanLoad(path.c_str());
       if (container == nullptr)
@@ -776,13 +883,23 @@ namespace
          emulation_.LoadSnapshot(path.c_str());
          break;
       case MediaManager::MEDIA_DISK:
-         loaded = ui_.ConfirmDiskChange(drive) && emulation_.LoadDisk(container, drive) == 0;
-         if (loaded && drive != 0) ui_.Notify(TrFormat("Disk in drive B : %s", std::filesystem::u8path(path).filename().u8string().c_str()));
+         loaded = false;
+         ui_.BeforeDiskChange(drive, [this, container, drive, path, restart]() {
+            if (restart) emulation_.HardReset();
+            if (emulation_.LoadDisk(container, drive) != 0) return;
+            if (drive != 0) ui_.Notify(TrFormat("Disk in drive B : %s", std::filesystem::u8path(path).filename().u8string().c_str()));
+            MediaLoaded(path);
+         });
          break;
       case MediaManager::MEDIA_TAPE:
       {
          auto list = container->GetFileList();
-         loaded = !list.empty() && ui_.ConfirmTapeChange() && emulation_.LoadTape(list[0]) == 0;
+         loaded = false;
+         if (list.empty()) break;
+         ui_.BeforeTapeChange([this, tape = list[0], path, restart]() {
+            if (restart) emulation_.HardReset();
+            if (emulation_.LoadTape(tape) == 0) MediaLoaded(path);
+         });
          break;
       }
       case MediaManager::MEDIA_SNR:
@@ -802,7 +919,13 @@ namespace
          loaded = false;
          break;
       }
-      if (loaded) settings_.AddRecentMedia(path);
+      if (loaded) MediaLoaded(path);
+   }
+
+   void SugarboxSDL::MediaLoaded(const std::string& path)
+   {
+      settings_.AddRecentMedia(path);
+      ui_.SetCurrentMedia(path);
    }
 }
 

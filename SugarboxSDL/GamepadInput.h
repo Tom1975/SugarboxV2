@@ -19,6 +19,11 @@ public:
    void Init(IKeyboard* keyboard);
    void Shutdown();
    void Configure(const AppSettings& settings);
+   // Joystick 1 takes a gamepad even when the settings give it nothing (started from Steam)
+   void SetGamepadExpected(bool expected) { gamepad_expected_ = expected; }
+   // The gamepads drive the interface : the CPC sees none of them. The buttons still held when they come back
+   // to the CPC are ignored until they are released.
+   void SetSuspended(bool suspended);
 
    // Gamepad added, removed, button, axis
    void HandleEvent(const SDL_Event& event);
@@ -47,4 +52,7 @@ protected:
    AppSettings::Joystick config_[2];
    unsigned int key_state_[2] = {};
    unsigned int sent_[2] = { ~0u, ~0u };
+   bool gamepad_expected_ = false;
+   bool suspended_ = false;
+   unsigned int ignored_[2] = {};
 };

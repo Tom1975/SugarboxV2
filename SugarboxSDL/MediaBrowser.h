@@ -34,10 +34,12 @@ public:
    // media_pattern : the extensions shown, "dsk;ipf;sna..."
    void Init(DiskBuilder* disk_builder, const std::string& media_pattern);
    void Open() { open_ = true; }
+   void Close() { open_ = false; }
    bool IsOpen() const { return open_; }
 
    // The folder shown is kept in the settings ; the recent media come from them
-   Action Draw(AppSettings& settings);
+   // gamepad : the window takes the screen, and one press of A opens a folder or loads a media
+   Action Draw(AppSettings& settings, bool gamepad = false);
 
 protected:
    struct Entry
@@ -63,11 +65,18 @@ protected:
    void DrawEntries(AppSettings& settings, Action& action);
    void DrawRecent(AppSettings& settings, Action& action);
    void DrawPreview(Action& action);
+   // The line just chosen is to be opened : double-click, or A on a gamepad
+   bool IsOpened() const;
 
    DiskBuilder* disk_builder_ = nullptr;
    std::vector<std::string> disk_extensions_;
    std::vector<std::string> extensions_;
    bool open_ = false;
+   bool gamepad_ = false;
+   // Focus on the first line of the list (gamepad)
+   bool focus_list_ = false;
+   // Then on the first button of the preview
+   bool focus_preview_ = false;
 
    std::filesystem::path folder_;
    bool folder_read_ = false;

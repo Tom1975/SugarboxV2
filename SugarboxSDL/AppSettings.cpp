@@ -45,6 +45,8 @@ namespace
 
 AppSettings::AppSettings()
 {
+   // A gamepad plugged in is the joystick 1, without any setting
+   joysticks[0].source = JOY_GAMEPAD;
    // Keyboard joystick : the arrows, Space and Left Alt
    for (auto& joystick : joysticks)
    {

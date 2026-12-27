@@ -8,6 +8,7 @@
 
 #include "imgui.h"
 
+#include "Dialogs.h"
 #include "Translate.h"
 
 #include "Emulation.h"
@@ -57,9 +58,9 @@ namespace
    }
 }
 
-void PeripheralsWindow::Init(SDL_Window* window, Emulation* emulation)
+void PeripheralsWindow::Init(Dialogs* dialogs, Emulation* emulation)
 {
-   window_ = window;
+   dialogs_ = dialogs;
    emulation_ = emulation;
 }
 
@@ -90,7 +91,7 @@ void PeripheralsWindow::DrawStatus()
    }
 }
 
-void PeripheralsWindow::Draw()
+void PeripheralsWindow::Draw(bool gamepad)
 {
    has_focus_ = false;
    HandleDialogResults();
@@ -100,7 +101,14 @@ void PeripheralsWindow::Draw()
    const ImVec2 origin = ImGui::GetMainViewport()->WorkPos;
    ImGui::SetNextWindowPos(ImVec2(origin.x + font * 4.0f, origin.y + font * 3.0f), ImGuiCond_FirstUseEver);
    ImGui::SetNextWindowSize(ImVec2(font * 40.0f, font * 40.0f), ImGuiCond_FirstUseEver);
-   SeparateWindow();
+   if (gamepad)
+   {
+      const ImGuiViewport* viewport = ImGui::GetMainViewport();
+      ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+      ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.94f, viewport->Size.y * 0.94f));
+      ImGui::SetNextWindowViewport(viewport->ID);
+   }
+   else SeparateWindow();
    const std::string title = std::string(Tr("Peripherals")) + "###peripherals";
    if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse))
    {
@@ -138,7 +146,7 @@ void PeripheralsWindow::DrawExpansion()
    const std::vector<std::string> chain = board->GetExpansionChain();
 
    // The chain, from the CPC : each card passes the bus to the next one
-   ImGui::BeginChild("##chain", ImVec2(0.0f, font * 7.5f), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+   ImGui::BeginChild("##chain", ImVec2(0.0f, font * 7.5f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_HorizontalScrollbar);
    if (chain.empty())
    {
       ImGui::TextDisabled("%s", Tr("No card. Drag one here from the list below, or click it."));
@@ -152,7 +160,7 @@ void PeripheralsWindow::DrawExpansion()
       if (i > 0) ImGui::SameLine();
       ImGui::PushID(static_cast<int>(i));
       ImGui::PushStyleColor(ImGuiCol_ChildBg, kCardColor);
-      ImGui::BeginChild("##card", ImVec2(font * 13.0f, font * 6.0f), ImGuiChildFlags_Borders);
+      ImGui::BeginChild("##card", ImVec2(font * 13.0f, font * 6.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
       ImGui::TextUnformatted(device->Name());
       ImGui::TextWrapped("%s", device->Description());
       if (!board->WorksHere(device)) ImGui::TextColored(kLedRed, "%s", Tr("Not for this machine"));
@@ -211,7 +219,9 @@ void PeripheralsWindow::DrawExpansion()
    {
       const std::string id = device->Id();
       if (std::find(chain.begin(), chain.end(), id) != chain.end()) continue;
+      // On the next line when there is no room left
       ImGui::SameLine();
+      if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(device->Name()).x + ImGui::GetStyle().FramePadding.x * 2.0f) ImGui::NewLine();
       ImGui::PushID(id.c_str());
       if (!board->WorksHere(device)) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
       const bool clicked = ImGui::Button(device->Name());
@@ -567,9 +577,9 @@ void PeripheralsWindow::SaveOutput(Output output)
    // Freed by the callback, which is always called (once)
    auto* request = new DialogRequest{ this, output };
    if (output == Output::Text)
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, kTextFilters, 2, nullptr);
+      dialogs_->SaveFile(DialogCallback, request, kTextFilters, 2, "DMP2000");
    else
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, kPdfFilters, 2, nullptr);
+      dialogs_->SaveFile(DialogCallback, request, kPdfFilters, 2, "DMP2000");
 }
 
 void PeripheralsWindow::LoadDeviceFile(const std::string& id, const std::string& key, const char* patterns, bool folder)
@@ -578,7 +588,7 @@ void PeripheralsWindow::LoadDeviceFile(const std::string& id, const std::string&
    {
       // Freed by the callback, which is always called (once)
       auto* request = new DialogRequest{ this, Output::DeviceFile, id, key };
-      SDL_ShowOpenFolderDialog(DialogCallback, request, window_, nullptr, false);
+      dialogs_->OpenFolder(DialogCallback, request);
       return;
    }
    // Freed by the callback, which is always called (once) : the filters live in it until then.
@@ -598,7 +608,7 @@ void PeripheralsWindow::LoadDeviceFile(const std::string& id, const std::string&
    int nb_filters = 0;
    if (!request->pattern.empty()) request->filters[nb_filters++] = { "Files", request->pattern.c_str() };
    request->filters[nb_filters++] = { "All files", "*" };
-   SDL_ShowOpenFileDialog(DialogCallback, request, window_, request->filters, nb_filters, nullptr, false);
+   dialogs_->OpenFile(DialogCallback, request, request->filters, nb_filters);
 }
 
 void SDLCALL PeripheralsWindow::DialogCallback(void* userdata, const char* const* filelist, int /*filter*/)

@@ -66,13 +66,14 @@ unsigned int Emulation::GetSpeed()
    return emulator_engine_->GetSpeedPercent();
 }
 
-void Emulation::Init( IDisplay* display, ISoundFactory* sound, IFrontendSound* sound_mixer, const char* current_path, SugarboxInitialisation& init)
+void Emulation::Init( IDisplay* display, ISoundFactory* sound, IFrontendSound* sound_mixer, const char* current_path, SugarboxInitialisation& init,
+   const char* ini_file)
 {
    sound_mixer_ = sound_mixer;
    display_ = display;
    current_path_ = current_path;
    emulator_settings_.Init(&config_manager_, sound);
-   emulator_settings_.Load("Sugarbox.ini");
+   emulator_settings_.Load(ini_file);
 
    emulator_engine_ = new EmulatorEngine();
    emulator_engine_->SetLog( &log_);
@@ -84,7 +85,7 @@ void Emulation::Init( IDisplay* display, ISoundFactory* sound, IFrontendSound* s
    emulator_engine_->SetSettings(emulator_settings_);
    emulator_engine_->SetNotifier(this);
 
-   emulator_engine_->LoadConfiguration("Current", "Sugarbox.ini", &init);
+   emulator_engine_->LoadConfiguration("Current", ini_file, &init);
    emulator_engine_->GetMem()->Initialisation();
    // Update computer
    emulator_engine_->Reinit();

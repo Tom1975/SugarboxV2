@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -9,6 +10,7 @@
 
 #include "AppSettings.h"
 
+class Dialogs;
 class MachineSettings;
 class SettingsList;
 
@@ -39,14 +41,17 @@ public:
 class SettingsDialog
 {
 public:
-   void Init(SDL_Window* window, ISettingsHost* host);
+   void Init(Dialogs* dialogs, ISettingsHost* host);
 
    void Open();
    bool IsOpen() const { return open_; }
+   // As its Cancel button : it stays open while the user is asked about the machine changed
+   void Cancel();
    // The window has the keyboard : the keys are not for the CPC
    bool HasFocus() const { return open_ && has_focus_; }
    // Main thread, in the ImGui frame
-   void Draw();
+   // gamepad : the window takes the screen, L1 and R1 change of tab, Y is OK and B is Cancel
+   void Draw(bool gamepad = false);
    // A key pressed : true when it was waited for, to set a key of a joystick
    bool CaptureKey(SDL_Scancode code);
 
@@ -62,12 +67,11 @@ protected:
    // Machine tab
    void ScanFiles();
    void SelectMachine(const std::string& path);
-   // false : the changes of the machine edited are kept (the user cancelled)
-   bool ConfirmDiscardMachine();
+   // The action runs at once, or when the user accepts to lose the changes of the machine edited
+   void ConfirmDiscardMachine(std::function<void()> action);
    bool SaveMachine();
    void DuplicateMachine(const std::string& name);
    void DeleteMachine();
-   bool Ask(const char* message, const char* yes, const char* no);
 
    // File and folder dialogs : the result comes from another thread
    enum PathKind { PATH_SCREENSHOT_FOLDER, PATH_CARTRIDGE };
@@ -75,11 +79,17 @@ protected:
    static void SDLCALL PathCallback(void* userdata, const char* const* filelist, int filter);
    void HandlePathResults();
 
-   SDL_Window* window_ = nullptr;
+   void CloseWindow();
+
+   Dialogs* dialogs_ = nullptr;
    ISettingsHost* host_ = nullptr;
    bool open_ = false;
    bool just_opened_ = false;
    bool has_focus_ = false;
+   int tab_ = 0;
+   // Gamepad : the cursor goes to the first item of the tab, not to the buttons under it
+   bool focus_tab_ = false;
+   bool focus_detail_ = false;
 
    AppSettings edited_;
 

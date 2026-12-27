@@ -24,6 +24,8 @@ public:
    // Debug menu
    void DrawMenu();
    void OpenDebugger();
+   bool IsOpen() const;
+   void Close();
 
    // Main thread, in the ImGui frame
    void Draw();
