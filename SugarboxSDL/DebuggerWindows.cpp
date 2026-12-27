@@ -49,6 +49,23 @@ void DebuggerWindows::OpenDebugger()
    ImGui::SetWindowFocus("Debugger");
 }
 
+bool DebuggerWindows::IsOpen() const
+{
+   if (debugger_open_ || crtc_open_) return true;
+   for (const auto& view : memory_)
+   {
+      if (view.open) return true;
+   }
+   return false;
+}
+
+void DebuggerWindows::Close()
+{
+   debugger_open_ = false;
+   crtc_open_ = false;
+   for (auto& view : memory_) view.open = false;
+}
+
 void DebuggerWindows::DrawMenu()
 {
    if (ImGui::MenuItem("Debugger", nullptr, debugger_open_))

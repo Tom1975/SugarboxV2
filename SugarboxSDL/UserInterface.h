@@ -14,6 +14,8 @@
 
 #include "CpcKeyboardWindow.h"
 #include "DebuggerWindows.h"
+#include "Dialogs.h"
+#include "GamepadNavigation.h"
 #include "MediaBrowser.h"
 #include "PeripheralsWindow.h"
 #include "SDLDisplay.h"
@@ -57,10 +59,10 @@ public:
 
    bool IsReady() const { return initialised_; }
 
-   // Back (View, Select) on a gamepad : opens the menu made for it, or goes back to the game
+   // Start, or Back (View, Select), on a gamepad : opens the menu made for it, or goes back to the game
    void ToggleGamepadMenu();
    // The gamepads drive the interface, not the CPC
-   bool UsesGamepad() const { return gamepad_ui_ || pending_action_ != nullptr; }
+   bool UsesGamepad() const { return gamepad_ui_ || dialogs_.IsOpen(); }
    // The media just loaded : the states of the gamepad menu are kept for each media
    void SetCurrentMedia(const std::string& path) { current_media_ = path; }
 
@@ -138,11 +140,10 @@ protected:
    };
 
    void OpenDialog(DialogKind kind, int drive = 0);
+   // File name proposed for what is saved : the one of the media loaded, without extension
+   std::string GetMediaName() const;
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResult(const DialogResult& result);
-   void Confirm(const char* message, std::function<void()> action);
-   // The question of Confirm, in the main window (single_window)
-   void DrawQuestion();
    void DrawGamepadMenu();
    void LeaveGamepadMenu();
    // The game waits while the menu of the gamepad is over it
@@ -153,7 +154,13 @@ protected:
    // Shown for a few seconds in the status bar
    void ShowMessage(const std::string& message);
 
+   // Menu of the gamepad : tells that the file is written, or not
+   void ReportSaved(const std::string& path);
+
    void DrawMenuBar();
+   // The menus of the bar, also in the menu of the gamepad
+   void DrawMenus();
+   void DrawMainMenu(bool appearing);
    void DrawToolbar();
    // Notifications (ShowMessage)
    void DrawToasts();
@@ -217,10 +224,18 @@ protected:
    bool single_window_ = false;
    bool gamepad_ui_ = false;
    bool menu_shown_ = false;
+   // Menu of the gamepad : what was chosen is seen in the game
+   bool leave_menu_ = false;
+   // Menu of the gamepad : the menus of the menu bar are shown
+   bool all_menus_ = false;
+   // Opened from the game : its cursor starts on the first line
+   bool first_line_ = false;
+   // Open before the menu of the gamepad : it stays, behind it
+   bool keep_debugger_ = false;
    bool paused_by_menu_ = false;
    std::string current_media_;
-   std::string question_;
-   std::function<void()> pending_action_;
+   Dialogs dialogs_;
+   GamepadNavigation navigation_;
 
    std::mutex results_mutex_;
    std::vector<DialogResult> results_;

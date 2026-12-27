@@ -22,7 +22,9 @@ What changes in each version of SugarboxV2. The emulation core is [CPCCore](http
 
 - **Steam and gamescope** ([docs/STEAM.md](docs/STEAM.md)): full screen, everything in one window, larger texts and
   joystick 1 on the gamepad, by itself in gamescope or with `--steam`.
-- **Gamepad menu** (Back, View or Select): media browser, CPC keyboard, tape recorder, one saved state per media.
+- **Gamepad menu** (Start, or Back, View, Select): media browser, CPC keyboard, tape recorder, one saved state per media,
+  all the menus and the settings. Files, questions and texts (with a keyboard on the screen) need no mouse either, and the
+  right stick moves a pointer.
 - A gamepad plugged in is joystick 1 by default.
 - Fire 1 of the joysticks is the bit 4 of the keyboard matrix line, instead of the bit 6 (fire 3).
 - `--fullscreen` option.

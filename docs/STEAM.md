@@ -10,24 +10,39 @@ It starts by itself inside gamescope (so in the Game Mode of the Steam Deck), an
 
 - full screen, with everything in one window, and texts sized for the screen;
 - joystick 1 on the first gamepad, even if the settings give it nothing;
-- the media are chosen in the media browser, not in the file dialog of the system.
+- the files are chosen, and the questions asked, in the window of Sugarbox, not in the dialogs of the system;
+- without a media in the launch options, the gamepad menu opens at start.
 
 ## Gamepad
 
-| Button | In the game | In the menu |
-|--------|-------------|-------------|
-| D-pad, left stick | Joystick | Move |
-| A, X | Fire 1 | A: choose |
-| B, Y | Fire 2 | B: back. Y: parent folder (media browser) |
-| Back (View, Select) | Open the menu | Back to the game |
+Everything can be done without mouse or keyboard.
+
+| Button | In the game | In the menu | While a text is typed |
+|--------|-------------|-------------|-----------------------|
+| D-pad, left stick | Joystick | Move | Choose a letter |
+| A | Fire 1 | Choose | Type it |
+| B | Fire 2 | Back | Cancel |
+| X | Fire 1 | | Delete |
+| Y | Fire 2 | Parent folder (files), OK (settings) | Space |
+| L1, R1 | | Other tab | Move in the text |
+| L2 | | Right button of the pointer | Capitals |
+| Right stick, R2 | | Pointer, and its left button | |
+| Start, or Back (View, Select) | Open the menu | Back to the game | Start: OK |
 
 The game waits while the menu is open, and runs behind the CPC keyboard and the tape recorder.
 
 - **Media browser**: A on a disk or a tape switches the CPC off and on, and starts it. To change disks in the middle of a
-  game, go right and choose *Insert in A*.
+  game, go right and choose *Insert in A*. *Places* goes to the other drives and to the SD cards.
+- **All the menus**: the ones of the menu bar (machine, disks, speed, snapshots, display, sound, peripherals...).
 - **Save / load the state**: one snapshot per media, in the `States` folder beside `Sugarbox.ini`.
 
-Saving a modified disk or tape still goes through the file dialog of the system: do it outside Game Mode.
+### The gamepad does nothing
+
+- *No gamepad found* at start: in Steam, **Properties > Controller** of the shortcut, enable **Steam Input**.
+- In the controller layout of the shortcut, choose a **Gamepad** template: with a keyboard and mouse one, Sugarbox only
+  sees keys.
+- On Windows, the shortcut needs `--steam` in its launch options (see below). Without it, Start and Back still open the
+  menu.
 
 ## Linux and Steam Deck
 

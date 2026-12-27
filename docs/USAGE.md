@@ -47,7 +47,7 @@ the characters of the keyboard of the machine (AZERTY, QWERTY...). The interface
 | Shift+F12 | Screenshot as shown, with the display shaders (SDL) |
 | F5, F10, F11, Shift+F11 (debugger) | Run / break, step over, step into, step out |
 
-On a gamepad, **Back** (View, Select) opens a menu made for it: media, CPC keyboard, tape recorder, saved state. See
+On a gamepad, **Start** or **Back** (View, Select) opens a menu made for it, from which everything can be done. See
 [Steam](STEAM.md).
 
 Extra options: `--speed <gsync|vsync|sound|full|percentage>`, `--fullscreen`, `--steam` ([Steam](STEAM.md)), and the media

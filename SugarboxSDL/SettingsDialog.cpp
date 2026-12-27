@@ -5,6 +5,8 @@
 
 #include "imgui.h"
 
+#include "Dialogs.h"
+#include "GamepadNavigation.h"
 #include "Translate.h"
 
 #include "ConfigurationManager.h"
@@ -120,9 +122,9 @@ namespace
    }
 }
 
-void SettingsDialog::Init(SDL_Window* window, ISettingsHost* host)
+void SettingsDialog::Init(Dialogs* dialogs, ISettingsHost* host)
 {
-   window_ = window;
+   dialogs_ = dialogs;
    host_ = host;
 }
 
@@ -154,20 +156,23 @@ void SettingsDialog::Apply()
    host_->ApplySettings();
 }
 
-bool SettingsDialog::Ask(const char* message, const char* yes, const char* no)
+void SettingsDialog::Cancel()
 {
-   const SDL_MessageBoxButtonData buttons[] = {
-      { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, no },
-      { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, yes } };
-   SDL_MessageBoxData data = {};
-   data.flags = SDL_MESSAGEBOX_WARNING;
-   data.window = window_;
-   data.title = "Sugarbox";
-   data.message = message;
-   data.numbuttons = 2;
-   data.buttons = buttons;
-   int button = 0;
-   return SDL_ShowMessageBox(&data, &button) && button == 1;
+   // The key waited for first
+   if (capture_joystick_ >= 0)
+   {
+      capture_joystick_ = -1;
+      return;
+   }
+   ConfirmDiscardMachine([this]() { CloseWindow(); });
+}
+
+void SettingsDialog::CloseWindow()
+{
+   open_ = false;
+   capture_joystick_ = -1;
+   // Cancel : the shaders previewed are dropped
+   host_->PreviewShader(host_->GetSettings().shader);
 }
 
 void SettingsDialog::ShowPathDialog(PathKind kind, const char* default_location)
@@ -178,10 +183,10 @@ void SettingsDialog::ShowPathDialog(PathKind kind, const char* default_location)
    switch (kind)
    {
    case PATH_SCREENSHOT_FOLDER:
-      SDL_ShowOpenFolderDialog(PathCallback, request, window_, default_location, false);
+      dialogs_->OpenFolder(PathCallback, request, default_location);
       break;
    case PATH_CARTRIDGE:
-      SDL_ShowOpenFileDialog(PathCallback, request, window_, cartridge_filters, 2, default_location, false);
+      dialogs_->OpenFile(PathCallback, request, cartridge_filters, 2, default_location);
       break;
    }
 }
@@ -243,7 +248,7 @@ bool SettingsDialog::CaptureKey(SDL_Scancode code)
    return true;
 }
 
-void SettingsDialog::Draw()
+void SettingsDialog::Draw(bool gamepad)
 {
    if (!open_)
    {
@@ -260,8 +265,14 @@ void SettingsDialog::Draw()
       ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
       ImGui::SetNextWindowFocus();
       just_opened_ = false;
+      focus_tab_ = gamepad;
    }
    ImGui::SetNextWindowSize(ImVec2(font * 46.0f, font * 30.0f), ImGuiCond_FirstUseEver);
+   if (gamepad)
+   {
+      ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+      ImGui::SetNextWindowSize(ImVec2(viewport->Size.x * 0.94f, viewport->Size.y * 0.94f));
+   }
    has_focus_ = false;
    const std::string title = std::string(Tr("Settings")) + "###settings";
    if (!ImGui::Begin(title.c_str(), &open_, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
@@ -271,30 +282,32 @@ void SettingsDialog::Draw()
    }
    has_focus_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
+   if (gamepad) ImGui::TextDisabled("%s", Tr("A : change.   L1, R1 : other tab.   Y : OK.   B : cancel."));
+
    // Tabs above, buttons below
-   const float buttons_height = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-   if (ImGui::BeginChild("##tabs", ImVec2(0.0f, -buttons_height)))
+   const float buttons_height = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 2.0f;
+   if (ImGui::BeginChild("##tabs", ImVec2(0.0f, -buttons_height), ImGuiChildFlags_NavFlattened))
    {
       if (ImGui::BeginTabBar("##settings"))
       {
-         if (ImGui::BeginTabItem(Tr("Machine")))
+         static const struct { const char* label; void (SettingsDialog::*draw)(); } kTabs[] = {
+            { "Machine", &SettingsDialog::DrawMachineTab }, { "Emulator", &SettingsDialog::DrawEmulatorTab },
+            { "Display", &SettingsDialog::DrawDisplayTab }, { "Input", &SettingsDialog::DrawInputTab } };
+         const int nb_tabs = static_cast<int>(sizeof(kTabs) / sizeof(kTabs[0]));
+         const int step = gamepad && has_focus_ ? GamepadNavigation::TabStep() : 0;
+         const int wanted = step != 0 ? (tab_ + step + nb_tabs) % nb_tabs : -1;
+         for (int tab = 0; tab < nb_tabs; tab++)
          {
-            DrawMachineTab();
-            ImGui::EndTabItem();
-         }
-         if (ImGui::BeginTabItem(Tr("Emulator")))
-         {
-            DrawEmulatorTab();
-            ImGui::EndTabItem();
-         }
-         if (ImGui::BeginTabItem(Tr("Display")))
-         {
-            DrawDisplayTab();
-            ImGui::EndTabItem();
-         }
-         if (ImGui::BeginTabItem(Tr("Input")))
-         {
-            DrawInputTab();
+            if (!ImGui::BeginTabItem(Tr(kTabs[tab].label), nullptr, tab == wanted ? ImGuiTabItemFlags_SetSelected : 0)) continue;
+            if (gamepad && tab != tab_) focus_tab_ = true;
+            tab_ = tab;
+            // The machines : done by their list
+            if (focus_tab_ && kTabs[tab].draw != &SettingsDialog::DrawMachineTab)
+            {
+               focus_tab_ = false;
+               ImGui::SetKeyboardFocusHere();
+            }
+            (this->*kTabs[tab].draw)();
             ImGui::EndTabItem();
          }
          ImGui::EndTabBar();
@@ -305,26 +318,22 @@ void SettingsDialog::Draw()
    ImGui::Separator();
    const float button_width = font * 6.0f;
    ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - button_width * 3.0f - ImGui::GetStyle().ItemSpacing.x * 2.0f);
-   if (ImGui::Button(Tr("OK"), ImVec2(button_width, 0.0f)))
+   const bool accepted = gamepad && has_focus_ && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false);
+   // Escape first leaves the text edited, or the question over the window
+   const bool typing = ImGui::GetIO().WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+   // Closed with its title bar button : as Cancel
+   bool cancelled = !open_;
+   open_ = true;
+   if (ImGui::Button(Tr("OK"), ImVec2(button_width, 0.0f)) || accepted)
    {
       Apply();
-      open_ = false;
+      CloseWindow();
    }
    ImGui::SameLine();
    if (ImGui::Button(Tr("Apply"), ImVec2(button_width, 0.0f))) Apply();
    ImGui::SameLine();
-   if (ImGui::Button(Tr("Cancel"), ImVec2(button_width, 0.0f)) || (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape)))
-   {
-      if (ConfirmDiscardMachine()) open_ = false;
-   }
-   // Closed with its title bar button
-   if (!open_ && machine_dirty_ && !ConfirmDiscardMachine()) open_ = true;
-   if (!open_)
-   {
-      capture_joystick_ = -1;
-      // Cancel : the shaders previewed are dropped
-      host_->PreviewShader(host_->GetSettings().shader);
-   }
+   if (ImGui::Button(Tr("Cancel"), ImVec2(button_width, 0.0f)) || (has_focus_ && !typing && ImGui::IsKeyPressed(ImGuiKey_Escape))) cancelled = true;
+   if (open_ && cancelled) ConfirmDiscardMachine([this]() { CloseWindow(); });
 
    ImGui::End();
 }
@@ -617,7 +626,7 @@ void SettingsDialog::DrawInputTab()
          {
             ImGui::TextDisabled("%s", Tr("This gamepad is not plugged in."));
          }
-         ImGui::TextDisabled("%s", Tr("D-pad or left stick ; A / X : fire 1 ; B / Y : fire 2."));
+         ImGui::TextDisabled("%s", Tr("D-pad or left stick ; A / X : fire 1 ; B / Y : fire 2 ; Start or Back : menu."));
       }
       else if (joystick.source == AppSettings::JOY_KEYBOARD)
       {
@@ -686,16 +695,18 @@ void SettingsDialog::SelectMachine(const std::string& path)
    }
 }
 
-bool SettingsDialog::ConfirmDiscardMachine()
+void SettingsDialog::ConfirmDiscardMachine(std::function<void()> action)
 {
-   if (!machine_dirty_ || !machine_) return true;
-   if (!Ask(TrFormat("The machine \"%s\" was changed.\nDiscard the changes ?", machine_->GetShortDescription()).c_str(),
-      Tr("Discard"), Tr("Keep")))
+   if (!machine_dirty_ || !machine_)
    {
-      return false;
+      action();
+      return;
    }
-   machine_dirty_ = false;
-   return true;
+   dialogs_->Ask(TrFormat("The machine \"%s\" was changed.\nDiscard the changes ?", machine_->GetShortDescription()), Tr("Discard"), Tr("Keep"),
+      [this, action]() {
+         machine_dirty_ = false;
+         action();
+      });
 }
 
 bool SettingsDialog::SaveMachine()
@@ -704,7 +715,7 @@ bool SettingsDialog::SaveMachine()
    const std::string path = machine_->GetFilePath();
    if (!machine_->Save())
    {
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sugarbox", TrFormat("The machine could not be saved :\n%s", path.c_str()).c_str(), window_);
+      dialogs_->Inform(TrFormat("The machine could not be saved :\n%s", path.c_str()), true);
       return false;
    }
    machine_dirty_ = false;
@@ -712,9 +723,10 @@ bool SettingsDialog::SaveMachine()
    host_->ReloadMachines();
    SelectMachine(path);
 
-   if (running && Ask(Tr("This machine is the one running.\nRestart it now with the new settings ?"), Tr("Restart"), Tr("Later")))
+   if (running)
    {
-      host_->ChangeMachine(path);
+      dialogs_->Ask(Tr("This machine is the one running.\nRestart it now with the new settings ?"), Tr("Restart"), Tr("Later"),
+         [this, path]() { host_->ChangeMachine(path); });
    }
    return true;
 }
@@ -753,25 +765,22 @@ void SettingsDialog::DeleteMachine()
 {
    if (host_->IsCurrentMachine(*machine_))
    {
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Sugarbox",
-         Tr("This machine is the one running : choose another one in the Machine menu first."), window_);
+      dialogs_->Inform(Tr("This machine is the one running : choose another one in the Machine menu first."));
       return;
    }
    const std::string path = machine_->GetFilePath();
-   if (!Ask(TrFormat("Delete the machine \"%s\" ?\n%s", machine_->GetShortDescription(), path.c_str()).c_str(), Tr("Delete"), Tr("Cancel")))
-   {
-      return;
-   }
-   std::error_code error;
-   std::filesystem::remove(std::filesystem::u8path(path), error);
-   if (error)
-   {
-      SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sugarbox", TrFormat("The file could not be deleted :\n%s", path.c_str()).c_str(), window_);
-      return;
-   }
-   machine_.reset();
-   machine_dirty_ = false;
-   host_->ReloadMachines();
+   dialogs_->Ask(TrFormat("Delete the machine \"%s\" ?\n%s", machine_->GetShortDescription(), path.c_str()), Tr("Delete"), Tr("Cancel"), [this, path]() {
+      std::error_code error;
+      std::filesystem::remove(std::filesystem::u8path(path), error);
+      if (error)
+      {
+         dialogs_->Inform(TrFormat("The file could not be deleted :\n%s", path.c_str()), true);
+         return;
+      }
+      machine_.reset();
+      machine_dirty_ = false;
+      host_->ReloadMachines();
+   });
 }
 
 void SettingsDialog::DrawMachineTab()
@@ -779,7 +788,7 @@ void SettingsDialog::DrawMachineTab()
    const float font = ImGui::GetFontSize();
 
    // List of the machines
-   if (ImGui::BeginChild("##machines", ImVec2(font * 13.0f, 0.0f), ImGuiChildFlags_Borders))
+   if (ImGui::BeginChild("##machines", ImVec2(font * 13.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
    {
       SettingsList* machines = host_->GetMachines();
       for (unsigned int i = 0; machines != nullptr && i < machines->GetNumberOfConfigurations(); i++)
@@ -791,9 +800,16 @@ void SettingsDialog::DrawMachineTab()
          if (label.empty()) label = std::filesystem::u8path(machine->GetFilePath()).stem().u8string();
          if (host_->IsCurrentMachine(*machine)) label += Tr("  (running)");
          ImGui::PushID(static_cast<int>(i));
-         if (ImGui::Selectable(label.c_str(), selected) && !selected && ConfirmDiscardMachine())
+         if (ImGui::Selectable(label.c_str(), selected) && !selected)
          {
-            SelectMachine(machine->GetFilePath());
+            const std::string path = machine->GetFilePath();
+            ConfirmDiscardMachine([this, path]() { SelectMachine(path); });
+         }
+         if (GamepadNavigation::GoesRight()) focus_detail_ = true;
+         if (focus_tab_ && selected)
+         {
+            focus_tab_ = false;
+            ImGui::SetKeyboardFocusHere(-1);
          }
          ImGui::PopID();
       }
@@ -801,7 +817,7 @@ void SettingsDialog::DrawMachineTab()
    ImGui::EndChild();
 
    ImGui::SameLine();
-   if (ImGui::BeginChild("##machine"))
+   if (ImGui::BeginChild("##machine", ImVec2(0.0f, 0.0f), ImGuiChildFlags_NavFlattened))
    {
       if (machine_) DrawMachineDetail();
       else ImGui::TextDisabled("%s", Tr("Select a machine."));
@@ -829,6 +845,11 @@ void SettingsDialog::DrawMachineDetail()
       new_name_error_.clear();
       ImGui::OpenPopup(Tr("Duplicate machine"));
    }
+   if (focus_detail_)
+   {
+      focus_detail_ = false;
+      ImGui::SetKeyboardFocusHere(-1);
+   }
    ImGui::SameLine();
    if (ImGui::Button(Tr("Delete..."))) DeleteMachine();
    if (!machine_) return;
@@ -843,7 +864,8 @@ void SettingsDialog::DrawMachineDetail()
       if (!new_name_error_.empty()) ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", new_name_error_.c_str());
       if (ImGui::Button(Tr("Create")) || enter) DuplicateMachine(new_name_);
       ImGui::SameLine();
-      if (ImGui::Button(Tr("Cancel"))) ImGui::CloseCurrentPopup();
+      const bool back = !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+      if (ImGui::Button(Tr("Cancel")) || back) ImGui::CloseCurrentPopup();
       ImGui::EndPopup();
    }
 

@@ -94,6 +94,7 @@ namespace
       bool ParseCommandLine(int argc, char* argv[]);
       // The folder of the data (ROM, CONF...) becomes the current one, and the one of Sugarbox.ini is chosen
       void FindFolders();
+      void ShowSteamWelcome();
       void HandleEvent(const SDL_Event& event);
       void UpdateStatistics();
       void RenderFrame();
@@ -130,6 +131,10 @@ namespace
       bool full_screen_ = false;
       // Started from Steam, or in gamescope : full screen, a single window, a gamepad
       bool steam_mode_ = false;
+      // Steam mode : the menu, or how to open it, is shown once a gamepad is there
+      bool welcomed_ = false;
+      bool gamepad_missing_ = false;
+      Uint64 start_time_ = 0;
       // Sugarbox.ini, and the places of the windows : in the data folder, or in the folder of the user when the data
       // folder is read only (AppImage)
       std::string ini_file_ = "Sugarbox.ini";
@@ -298,6 +303,8 @@ namespace
          }
          else if (home != nullptr) settings_.browser_folder = home;
       }
+      // The interface draws its own keyboard for the gamepad : not the one of Steam over it
+      if (steam_mode_) SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
       if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
       {
          SDL_Log("SDL_Init failed : %s", SDL_GetError());
@@ -415,13 +422,15 @@ namespace
          LoadMedia(media);
       }
 
+      start_time_ = SDL_GetTicks();
       // Main loop : woken by the events, and by each frame handed over by the emulation.
       // The frames of the emulation set the pace of the screen (variable refresh rate) : the
       // interface is drawn with them, never between two of them. Without them (pause, break),
       // it is drawn 25 times per second.
-      const Uint64 idle_period = 40;
       while (running_)
       {
+         // The pointer and the menus of the gamepad follow it closely
+         const Uint64 idle_period = ui_.UsesGamepad() ? 16 : 40;
          SDL_Event event;
          if (SDL_WaitEventTimeout(&event, static_cast<Sint32>(idle_period)))
          {
@@ -431,6 +440,7 @@ namespace
                HandleEvent(event);
             }
          }
+         ShowSteamWelcome();
          ui_.HandleDialogResults();
          gamepads_.SetSuspended(ui_.UsesGamepad());
          UpdateStatistics();
@@ -462,6 +472,24 @@ namespace
       return 0;
    }
 
+   void SugarboxSDL::ShowSteamWelcome()
+   {
+      // The time for the CPC to start, and for the gamepads to be found
+      const Uint64 kDelay = 2000;
+      if (!steam_mode_ || welcomed_ || SDL_GetTicks() - start_time_ < kDelay) return;
+      const bool gamepad = !gamepads_.GetNames().empty();
+      if (!gamepad)
+      {
+         if (!gamepad_missing_) ui_.Notify(Tr("No gamepad found. In Steam : properties of the shortcut, Controller, Enable Steam Input."));
+         gamepad_missing_ = true;
+         return;
+      }
+      welcomed_ = true;
+      // Nothing to play yet : the menu is where to begin
+      if (media_to_load_.empty() && !ui_.UsesGamepad()) ui_.ToggleGamepadMenu();
+      else ui_.Notify(Tr("Start or View (Back) : menu"));
+   }
+
    void SugarboxSDL::HandleEvent(const SDL_Event& event)
    {
       if (event.type == display_.GetFrameEventType())
@@ -479,7 +507,8 @@ namespace
       switch (event.type)
       {
       case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-         if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK) ui_.ToggleGamepadMenu();
+         // Two buttons, which are not on the joystick of the CPC : Steam or a handheld may keep one for itself
+         if (event.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || event.gbutton.button == SDL_GAMEPAD_BUTTON_START) ui_.ToggleGamepadMenu();
          break;
 
       case SDL_EVENT_QUIT:

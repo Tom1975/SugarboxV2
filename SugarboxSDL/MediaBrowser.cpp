@@ -5,6 +5,8 @@
 
 #include "imgui.h"
 
+#include "Dialogs.h"
+#include "GamepadNavigation.h"
 #include "Translate.h"
 
 #include "AppSettings.h"
@@ -178,7 +180,7 @@ MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings, bool gamepad)
    if (ImGui::Begin(title.c_str(), &open_))
    {
       if (ImGui::IsWindowAppearing()) focus_list_ = gamepad;
-      if (gamepad) ImGui::TextDisabled("%s", Tr("A : open.   Y : parent folder.   Right : details.   B : back to the menu."));
+      if (gamepad) ImGui::TextDisabled("%s", Tr("A : open.   Y : parent folder.   Right : details.   L1, R1 : recent media.   B : back to the menu."));
       if (ImGui::BeginTable("##browser", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV))
       {
          ImGui::TableSetupColumn(Tr("files"), ImGuiTableColumnFlags_WidthStretch, 0.55f);
@@ -187,13 +189,16 @@ MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings, bool gamepad)
          ImGui::TableNextColumn();
          if (ImGui::BeginTabBar("##sources"))
          {
-            if (ImGui::BeginTabItem(Tr("Folder")))
+            const int step = gamepad ? GamepadNavigation::TabStep() : 0;
+            if (ImGui::BeginTabItem(Tr("Folder"), nullptr, step < 0 ? ImGuiTabItemFlags_SetSelected : 0))
             {
+               if (step < 0) focus_list_ = true;
                DrawEntries(settings, action);
                ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(Tr("Recent")))
+            if (ImGui::BeginTabItem(Tr("Recent"), nullptr, step > 0 ? ImGuiTabItemFlags_SetSelected : 0))
             {
+               if (step > 0) focus_list_ = true;
                DrawRecent(settings, action);
                ImGui::EndTabItem();
             }
@@ -211,9 +216,11 @@ MediaBrowser::Action MediaBrowser::Draw(AppSettings& settings, bool gamepad)
 void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
 {
    std::filesystem::path go_to;
-   const bool up = ImGui::ArrowButton("##up", ImGuiDir_Up) || (gamepad_ && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false));
+   const bool up = ImGui::ArrowButton("##up", ImGuiDir_Up) || (gamepad_ && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false));
    if (up && folder_.has_parent_path() && folder_.parent_path() != folder_) go_to = folder_.parent_path();
    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr("Parent folder"));
+   ImGui::SameLine();
+   Dialogs::PlacesCombo(go_to);
    ImGui::SameLine();
    ImGui::SetNextItemWidth(-FLT_MIN);
    if (ImGui::InputText("##folder", folder_edit_, sizeof(folder_edit_), ImGuiInputTextFlags_EnterReturnsTrue))
@@ -226,7 +233,7 @@ void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
    ImGui::InputTextWithHint("##filter", Tr("Filter"), filter_, sizeof(filter_));
    const std::string filter = Lower(filter_);
 
-   if (ImGui::BeginChild("##entries", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+   if (ImGui::BeginChild("##entries", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
    {
       for (const auto& entry : entries_)
       {
@@ -264,6 +271,7 @@ void MediaBrowser::DrawEntries(AppSettings& settings, Action& action)
          }
          // The media under the gamepad cursor is the one of the preview
          if (gamepad_ && !entry.folder && ImGui::IsItemFocused()) selected_ = full;
+         if (!entry.folder && GamepadNavigation::GoesRight()) focus_preview_ = true;
          const MediaKind kind = entry.folder ? MEDIA_UNKNOWN : KindOf(entry.path);
          const ImU32 colour = ImGui::GetColorU32(entry.folder ? ImGuiCol_CheckMark : ImGuiCol_TextDisabled);
          ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -300,7 +308,7 @@ void MediaBrowser::DrawRecent(AppSettings& settings, Action& action)
       ImGui::TextDisabled("%s", Tr("No media loaded yet"));
       return;
    }
-   if (ImGui::BeginChild("##recent", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_Borders))
+   if (ImGui::BeginChild("##recent", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
    {
       for (const auto& path : settings.recent_media)
       {
@@ -315,6 +323,13 @@ void MediaBrowser::DrawRecent(AppSettings& settings, Action& action)
                action.path = path;
             }
          }
+         if (focus_list_)
+         {
+            focus_list_ = false;
+            ImGui::SetKeyboardFocusHere(-1);
+         }
+         if (gamepad_ && ImGui::IsItemFocused()) selected_ = path;
+         if (GamepadNavigation::GoesRight()) focus_preview_ = true;
          if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", path.c_str());
          ImGui::PopID();
       }
@@ -343,12 +358,17 @@ void MediaBrowser::DrawPreview(Action& action)
    ImGui::TextDisabled("%s, %s", Tr(kKindNames[kind]), SizeText(std::filesystem::file_size(path, error)).c_str());
    ImGui::Separator();
 
+   auto focus = [&]() {
+      if (focus_preview_) ImGui::SetKeyboardFocusHere(-1);
+      focus_preview_ = false;
+   };
    auto open = [&](const char* label) {
       if (ImGui::Button(Tr(label)))
       {
          action.kind = Action::OPEN;
          action.path = selected_;
       }
+      focus();
    };
    switch (kind)
    {
@@ -363,6 +383,7 @@ void MediaBrowser::DrawPreview(Action& action)
             action.path = selected_;
             action.drive = drive;
          }
+         focus();
       }
       if (catalogue_.path != selected_) ReadCatalogue(selected_);
       if (!catalogue_.read)
@@ -377,7 +398,7 @@ void MediaBrowser::DrawPreview(Action& action)
          break;
       }
       ImGui::TextDisabled("%s", Tr("Click a file : insert in A and run it"));
-      if (ImGui::BeginChild("##catalogue", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+      if (ImGui::BeginChild("##catalogue", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
       {
          for (const auto& file : catalogue_.files)
          {

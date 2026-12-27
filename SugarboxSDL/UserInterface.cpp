@@ -32,6 +32,8 @@ namespace
       Emulation::TAPE_WAV, Emulation::TAPE_CDT_DRB, Emulation::TAPE_CDT_CSW, Emulation::TAPE_CSW11, Emulation::TAPE_CSW20 };
    const int kNbTapeSaveFormats = 5;
 
+   const char* kMenuHelp = "A : choose.   B : back.   Right stick and R2 : pointer.";
+
    // Speeds of the menu
    enum { SPEED_CUSTOM, SPEED_VSYNC, SPEED_SOUND, SPEED_GSYNC, SPEED_FULL };
 
@@ -82,7 +84,8 @@ bool UserInterface::Init(SDL_Window* window, SDLDisplay* display, Emulation* emu
    {
       return false;
    }
-   ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll);
+   // The gamepads are read by GamepadNavigation
+   ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
    ImGui_ImplSDLGPU3_InitInfo init_info = {};
    init_info.Device = device;
    init_info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
@@ -96,9 +99,10 @@ bool UserInterface::Init(SDL_Window* window, SDLDisplay* display, Emulation* emu
    }
    initialised_ = true;
 
-   settings_dialog_.Init(window, host);
+   dialogs_.Init(window);
+   settings_dialog_.Init(&dialogs_, host);
    debugger_.Init(emulation);
-   peripherals_.Init(window, emulation);
+   peripherals_.Init(&dialogs_, emulation);
 
    // Disk formats. The strings are all stored before the filters point to them.
    const std::vector<FormatType*> load_formats = disk_builder_.GetFormatsList(DiskBuilder::READ);
@@ -142,6 +146,7 @@ void UserInterface::Shutdown()
 void UserInterface::ProcessEvent(const SDL_Event& event)
 {
    if (initialised_) ImGui_ImplSDL3_ProcessEvent(&event);
+   navigation_.ProcessEvent(event);
    switch (event.type)
    {
    case SDL_EVENT_DROP_BEGIN:
@@ -278,6 +283,10 @@ void UserInterface::BuildFrame(const Statistics& statistics)
    // The gamepads belong to the CPC, but while the interface asks for them
    if (UsesGamepad()) io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
    else io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+   navigation_.NewFrame(UsesGamepad());
+   // The windows of the system are out of reach of a gamepad
+   dialogs_.SetInWindow(single_window_ || gamepad_ui_);
+   dialogs_.SetFolder(host_->GetSettings().browser_folder);
    // Read from a sofa, or on the small screen of a handheld : the texts follow the height of the screen
    if (single_window_)
    {
@@ -316,13 +325,14 @@ void UserInterface::BuildFrame(const Statistics& statistics)
    DrawLightPenPointer();
    DrawToasts();
    debugger_.Draw();
-   peripherals_.Draw();
-   settings_dialog_.Draw();
+   peripherals_.Draw(gamepad_ui_);
+   settings_dialog_.Draw(gamepad_ui_);
    HandleBrowserAction(media_browser_.Draw(host_->GetSettings(), gamepad_ui_));
    DrawTapeWindow();
    cpc_keyboard_.Draw(gamepad_ui_);
    DrawGamepadMenu();
-   DrawQuestion();
+   dialogs_.Draw();
+   navigation_.Draw();
    popup_open_ = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 
    ImGui::Render();
@@ -401,6 +411,12 @@ void UserInterface::DrawMenuBar()
    if (!ImGui::BeginMainMenuBar()) return;
    top_margin_ = static_cast<int>(ImGui::GetWindowSize().y * ImGui::GetIO().DisplayFramebufferScale.y);
 
+   DrawMenus();
+   ImGui::EndMainMenuBar();
+}
+
+void UserInterface::DrawMenus()
+{
    EmulatorEngine* engine = emulation_->GetEngine();
 
    if (ImGui::BeginMenu(Tr("File")))
@@ -420,7 +436,11 @@ void UserInterface::DrawMenuBar()
          if (ImGui::MenuItem(Tr("Clear the list"))) recent.recent_media.clear();
          ImGui::EndMenu();
          // After the loop : loading changes the list
-         if (!chosen.empty()) host_->LoadMedia(chosen);
+         if (!chosen.empty())
+         {
+            leave_menu_ = true;
+            host_->LoadMedia(chosen, 0, gamepad_ui_);
+         }
       }
       if (ImGui::MenuItem(Tr("Run CSL script..."))) OpenDialog(DLG_RUN_SCRIPT);
       ImGui::Separator();
@@ -447,8 +467,17 @@ void UserInterface::DrawMenuBar()
 
    if (ImGui::BeginMenu(Tr("Control")))
    {
-      if (ImGui::MenuItem(Tr("Power on / off"))) emulation_->HardReset();
-      if (ImGui::MenuItem(Tr("Pause"), nullptr, !emulation_->EmulationRun())) emulation_->Pause();
+      if (ImGui::MenuItem(Tr("Power on / off")))
+      {
+         emulation_->HardReset();
+         leave_menu_ = true;
+      }
+      if (ImGui::MenuItem(Tr("Pause"), nullptr, !emulation_->EmulationRun() && !paused_by_menu_))
+      {
+         // Already paused by the menu of the gamepad : it becomes the pause of the user
+         if (paused_by_menu_) paused_by_menu_ = false;
+         else emulation_->Pause();
+      }
       if (ImGui::MenuItem(Tr("CPC keyboard..."), nullptr, cpc_keyboard_.IsOpen())) cpc_keyboard_.Open();
       if (ImGui::BeginMenu(Tr("Speed")))
       {
@@ -483,6 +512,7 @@ void UserInterface::DrawMenuBar()
          {
             settings->Load();
             emulation_->ChangeConfig(settings);
+            leave_menu_ = true;
          }
          ImGui::PopID();
       }
@@ -528,7 +558,11 @@ void UserInterface::DrawMenuBar()
       const bool quick_available = engine->IsQuickSnapAvailable();
       if (ImGui::MenuItem(Tr("Load..."))) OpenDialog(DLG_LOAD_SNA);
       if (ImGui::MenuItem(Tr("Save..."))) OpenDialog(DLG_SAVE_SNA);
-      if (ImGui::MenuItem(Tr("Quick load"), nullptr, false, quick_available)) emulation_->QuickLoadsnapshot();
+      if (ImGui::MenuItem(Tr("Quick load"), nullptr, false, quick_available))
+      {
+         emulation_->QuickLoadsnapshot();
+         leave_menu_ = true;
+      }
       if (ImGui::MenuItem(Tr("Quick save"), nullptr, false, quick_available)) emulation_->QuickSavesnapshot();
       ImGui::Separator();
       if (ImGui::MenuItem(Tr("Play a record (SNR)..."))) OpenDialog(DLG_LOAD_SNR);
@@ -591,8 +625,6 @@ void UserInterface::DrawMenuBar()
       }
       ImGui::EndMenu();
    }
-
-   ImGui::EndMainMenuBar();
 }
 
 void UserInterface::DrawDriveStatus(int drive)
@@ -700,29 +732,6 @@ void UserInterface::DrawStatusBar(const Statistics& statistics)
 ///////////////////////////////////////////////////
 // Dialogs
 
-void UserInterface::Confirm(const char* message, std::function<void()> action)
-{
-   if (single_window_)
-   {
-      // Answered later, in the main window
-      question_ = message;
-      pending_action_ = std::move(action);
-      return;
-   }
-   const SDL_MessageBoxButtonData buttons[] = {
-      { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, Tr("Cancel") },
-      { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, Tr("Continue") } };
-   SDL_MessageBoxData data = {};
-   data.flags = SDL_MESSAGEBOX_WARNING;
-   data.window = window_;
-   data.title = "Sugarbox";
-   data.message = message;
-   data.numbuttons = 2;
-   data.buttons = buttons;
-   int button = 0;
-   if (SDL_ShowMessageBox(&data, &button) && button == 1) action();
-}
-
 void UserInterface::BeforeDiskChange(int drive, std::function<void()> action)
 {
    // Without interface (hidden, on a machine without GPU), there is nobody to ask
@@ -731,9 +740,9 @@ void UserInterface::BeforeDiskChange(int drive, std::function<void()> action)
       action();
       return;
    }
-   Confirm(drive == 0
+   dialogs_.Ask(drive == 0
       ? Tr("The disk in drive A was modified, and not saved.\nContinue, and lose the changes ?")
-      : Tr("The disk in drive B was modified, and not saved.\nContinue, and lose the changes ?"), std::move(action));
+      : Tr("The disk in drive B was modified, and not saved.\nContinue, and lose the changes ?"), Tr("Continue"), Tr("Cancel"), std::move(action));
 }
 
 void UserInterface::BeforeTapeChange(std::function<void()> action)
@@ -743,31 +752,7 @@ void UserInterface::BeforeTapeChange(std::function<void()> action)
       action();
       return;
    }
-   Confirm(Tr("The tape was modified, and not saved.\nContinue, and lose the changes ?"), std::move(action));
-}
-
-void UserInterface::DrawQuestion()
-{
-   if (!pending_action_) return;
-   const char* title = "Sugarbox###question";
-   if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
-   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-   if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) return;
-   ImGui::TextUnformatted(question_.c_str());
-   ImGui::Spacing();
-   const ImVec2 size(ImGui::GetFontSize() * 9.0f, 0.0f);
-   const bool cancelled = ImGui::Button(Tr("Cancel"), size) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
-   ImGui::SetItemDefaultFocus();
-   ImGui::SameLine();
-   const bool accepted = ImGui::Button(Tr("Continue"), size);
-   if (cancelled || accepted) ImGui::CloseCurrentPopup();
-   ImGui::EndPopup();
-   if (cancelled || accepted)
-   {
-      const std::function<void()> action = std::move(pending_action_);
-      pending_action_ = nullptr;
-      if (accepted) action();
-   }
+   dialogs_.Ask(Tr("The tape was modified, and not saved.\nContinue, and lose the changes ?"), Tr("Continue"), Tr("Cancel"), std::move(action));
 }
 
 ///////////////////////////////////////////////////
@@ -775,17 +760,33 @@ void UserInterface::DrawQuestion()
 
 void UserInterface::ToggleGamepadMenu()
 {
-   if (!initialised_ || pending_action_) return;
-   if (gamepad_ui_) LeaveGamepadMenu();
-   else gamepad_ui_ = true;
+   // Start also ends a text, and saves in the file dialog
+   if (!initialised_ || dialogs_.IsOpen() || navigation_.IsTyping()) return;
+   if (gamepad_ui_)
+   {
+      LeaveGamepadMenu();
+      return;
+   }
+   gamepad_ui_ = true;
+   all_menus_ = false;
+   first_line_ = true;
+   keep_debugger_ = debugger_.IsOpen();
+   peripherals_.Close();
 }
 
 void UserInterface::LeaveGamepadMenu()
 {
+   // Asks about a machine changed : the menu stays until the answer
+   if (settings_dialog_.IsOpen())
+   {
+      settings_dialog_.Cancel();
+      if (settings_dialog_.IsOpen()) return;
+   }
    gamepad_ui_ = false;
    media_browser_.Close();
    cpc_keyboard_.Close();
-   settings_dialog_.Close();
+   peripherals_.Close();
+   if (!keep_debugger_) debugger_.Close();
    tape_window_open_ = false;
    PauseForMenu(false);
 }
@@ -797,6 +798,12 @@ void UserInterface::PauseForMenu(bool pause)
    if (pause && !emulation_->EmulationRun()) return;
    paused_by_menu_ = pause;
    if (emulation_->EmulationRun() == pause) emulation_->Pause();
+}
+
+std::string UserInterface::GetMediaName() const
+{
+   const std::string name = std::filesystem::u8path(current_media_).stem().u8string();
+   return name.empty() ? "Sugarbox" : name;
 }
 
 std::string UserInterface::GetStatePath() const
@@ -814,15 +821,20 @@ void UserInterface::DrawGamepadMenu()
       return;
    }
    // A window opened from the menu : B comes back to the menu. The game runs behind the keyboard and the tape recorder.
-   if (media_browser_.IsOpen() || cpc_keyboard_.IsOpen() || settings_dialog_.IsOpen() || tape_window_open_)
+   const bool debugging = debugger_.IsOpen() && !keep_debugger_;
+   if (media_browser_.IsOpen() || cpc_keyboard_.IsOpen() || settings_dialog_.IsOpen() || peripherals_.IsOpen() || tape_window_open_ || debugging)
    {
+      if (menu_shown_) ImGui::SetNavCursorVisible(true);
       menu_shown_ = false;
       PauseForMenu(media_browser_.IsOpen() || settings_dialog_.IsOpen());
-      if (!popup_open_ && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))
+      // B leaves first what is changed : a slider, a list, a question
+      if (!popup_open_ && !dialogs_.IsOpen() && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false))
       {
+         if (settings_dialog_.IsOpen()) settings_dialog_.Cancel();
          media_browser_.Close();
          cpc_keyboard_.Close();
-         settings_dialog_.Close();
+         peripherals_.Close();
+         if (debugging) debugger_.Close();
          tape_window_open_ = false;
       }
       return;
@@ -836,107 +848,135 @@ void UserInterface::DrawGamepadMenu()
    const bool appearing = !menu_shown_;
    menu_shown_ = true;
    if (appearing) ImGui::SetNextWindowFocus();
-   bool leave = false;
-   if (ImGui::Begin("Sugarbox###gamepadmenu", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings
+   leave_menu_ = false;
+   // Two windows : each remembers where its cursor is
+   if (ImGui::Begin(all_menus_ ? "Sugarbox###allmenus" : "Sugarbox###gamepadmenu", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings
       | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking))
    {
-      const ImVec2 size(font * 18.0f, font * 1.9f);
-      if (!current_media_.empty()) ImGui::TextDisabled("%s", std::filesystem::u8path(current_media_).filename().u8string().c_str());
-      if (ImGui::Button(Tr("Back to the game"), size)) leave = true;
-      if (appearing)
+      const bool back = !appearing && !popup_open_ && !dialogs_.IsOpen() && !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+      if (all_menus_)
       {
-         ImGui::SetItemDefaultFocus();
-         ImGui::SetNavCursorVisible(true);
+         if (ImGui::MenuItem(Tr("Back to the menu")) || back)
+         {
+            all_menus_ = false;
+            menu_shown_ = false;
+         }
+         if (appearing)
+         {
+            // The line it was on, but the first one when it opens from the game
+            if (first_line_) ImGui::SetKeyboardFocusHere(-1);
+            else ImGui::SetItemDefaultFocus();
+            ImGui::SetNavCursorVisible(true);
+            first_line_ = false;
+         }
+         ImGui::Separator();
+         DrawMenus();
       }
-      if (ImGui::Button(Tr("Media browser"), size)) media_browser_.Open();
-      if (ImGui::Button(Tr("CPC keyboard"), size)) cpc_keyboard_.Open();
-      if (ImGui::Button(Tr("Tape recorder"), size)) tape_window_open_ = true;
-      const std::string state = GetStatePath();
-      std::error_code error;
-      if (ImGui::Button(Tr("Save the state"), size))
+      else
       {
-         std::filesystem::create_directories(std::filesystem::u8path(state).parent_path(), error);
-         ShowMessage(emulation_->SaveSnapshotNow(state.c_str()) ? Tr("State saved") : Tr("The state could not be saved"));
-         leave = true;
+         DrawMainMenu(appearing);
+         if (back) leave_menu_ = true;
       }
-      ImGui::BeginDisabled(!std::filesystem::exists(std::filesystem::u8path(state), error));
-      if (ImGui::Button(Tr("Load the state"), size))
-      {
-         ShowMessage(emulation_->LoadSnapshot(state.c_str()) ? Tr("State loaded") : Tr("The state could not be loaded"));
-         leave = true;
-      }
-      ImGui::EndDisabled();
-      if (ImGui::Button(Tr("Power off and on"), size))
-      {
-         emulation_->HardReset();
-         leave = true;
-      }
-      if (ImGui::Button(Tr("Settings"), size)) settings_dialog_.Open();
-      if (ImGui::Button(Tr("Exit"), size)) host_->Quit();
-      if (!appearing && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) leave = true;
+      ImGui::TextDisabled("%s", Tr(kMenuHelp));
    }
    ImGui::End();
-   if (leave) LeaveGamepadMenu();
+   if (leave_menu_) LeaveGamepadMenu();
+}
+
+void UserInterface::DrawMainMenu(bool appearing)
+{
+   const float font = ImGui::GetFontSize();
+   const ImVec2 size(std::max(font * 18.0f, ImGui::CalcTextSize(Tr(kMenuHelp)).x), font * 1.9f);
+   if (!current_media_.empty()) ImGui::TextDisabled("%s", std::filesystem::u8path(current_media_).filename().u8string().c_str());
+   if (ImGui::Button(Tr("Back to the game"), size)) leave_menu_ = true;
+   if (appearing)
+   {
+      // The line it was on, but the first one when it opens from the game
+      if (first_line_) ImGui::SetKeyboardFocusHere(-1);
+      else ImGui::SetItemDefaultFocus();
+      ImGui::SetNavCursorVisible(true);
+      first_line_ = false;
+   }
+   if (ImGui::Button(Tr("Media browser"), size)) media_browser_.Open();
+   if (ImGui::Button(Tr("CPC keyboard"), size)) cpc_keyboard_.Open();
+   if (ImGui::Button(Tr("Tape recorder"), size)) tape_window_open_ = true;
+   const std::string state = GetStatePath();
+   std::error_code error;
+   if (ImGui::Button(Tr("Save the state"), size))
+   {
+      std::filesystem::create_directories(std::filesystem::u8path(state).parent_path(), error);
+      ShowMessage(emulation_->SaveSnapshotNow(state.c_str()) ? Tr("State saved") : Tr("The state could not be saved"));
+      leave_menu_ = true;
+   }
+   ImGui::BeginDisabled(!std::filesystem::exists(std::filesystem::u8path(state), error));
+   if (ImGui::Button(Tr("Load the state"), size))
+   {
+      ShowMessage(emulation_->LoadSnapshot(state.c_str()) ? Tr("State loaded") : Tr("The state could not be loaded"));
+      leave_menu_ = true;
+   }
+   ImGui::EndDisabled();
+   if (ImGui::Button(Tr("Power off and on"), size))
+   {
+      emulation_->HardReset();
+      leave_menu_ = true;
+   }
+   if (ImGui::Button(Tr("All the menus"), size))
+   {
+      all_menus_ = true;
+      first_line_ = true;
+      menu_shown_ = false;
+   }
+   if (ImGui::Button(Tr("Settings"), size)) settings_dialog_.Open();
+   if (ImGui::Button(Tr("Exit"), size)) host_->Quit();
 }
 
 void UserInterface::OpenDialog(DialogKind kind, int drive)
 {
-   if (single_window_)
+   // Without the dialogs of the system, the media browser is the best way to choose a media
+   if (kind == DLG_OPEN_MEDIA && (single_window_ || gamepad_ui_))
    {
-      switch (kind)
-      {
-      case DLG_OPEN_MEDIA:
-      case DLG_RUN_SCRIPT:
-      case DLG_INSERT_DISK:
-      case DLG_INSERT_TAPE:
-      case DLG_LOAD_SNA:
-      case DLG_LOAD_SNR:
-      case DLG_LOAD_CPR:
-         media_browser_.Open();
-         return;
-      default:
-         break;
-      }
+      media_browser_.Open();
+      return;
    }
    // Freed by the callback, which is always called (once)
    auto* request = new DialogRequest{ this, kind, drive };
    switch (kind)
    {
    case DLG_OPEN_MEDIA:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, media_filters_.data(), static_cast<int>(media_filters_.size()), nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, media_filters_.data(), static_cast<int>(media_filters_.size()));
       break;
    case DLG_RUN_SCRIPT:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, kScriptFilters, 2, nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, kScriptFilters, 2);
       break;
    case DLG_INSERT_DISK:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, disk_load_filters_.data(), static_cast<int>(disk_load_filters_.size()), nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, disk_load_filters_.data(), static_cast<int>(disk_load_filters_.size()));
       break;
    case DLG_SAVE_DISK:
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, disk_save_filters_.data(), static_cast<int>(disk_save_filters_.size()), nullptr);
+      dialogs_.SaveFile(DialogCallback, request, disk_save_filters_.data(), static_cast<int>(disk_save_filters_.size()), GetMediaName());
       break;
    case DLG_INSERT_TAPE:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, kTapeLoadFilters, 2, nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, kTapeLoadFilters, 2);
       break;
    case DLG_SAVE_TAPE:
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, kTapeSaveFilters, kNbTapeSaveFormats, nullptr);
+      dialogs_.SaveFile(DialogCallback, request, kTapeSaveFilters, kNbTapeSaveFormats, GetMediaName());
       break;
    case DLG_LOAD_SNA:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, kSnaFilters, 2, nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, kSnaFilters, 2);
       break;
    case DLG_SAVE_SNA:
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, kSnaFilters, 1, nullptr);
+      dialogs_.SaveFile(DialogCallback, request, kSnaFilters, 1, GetMediaName());
       break;
    case DLG_LOAD_SNR:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, kSnrFilters, 2, nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, kSnrFilters, 2);
       break;
    case DLG_RECORD_SNR:
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, kSnrFilters, 1, nullptr);
+      dialogs_.SaveFile(DialogCallback, request, kSnrFilters, 1, GetMediaName());
       break;
    case DLG_LOAD_CPR:
-      SDL_ShowOpenFileDialog(DialogCallback, request, window_, kCprFilters, 2, nullptr, false);
+      dialogs_.OpenFile(DialogCallback, request, kCprFilters, 2);
       break;
    case DLG_SAVE_SCREENSHOT:
-      SDL_ShowSaveFileDialog(DialogCallback, request, window_, kPngFilters, 1, nullptr);
+      dialogs_.SaveFile(DialogCallback, request, kPngFilters, 1, GetMediaName());
       break;
    }
 }
@@ -974,6 +1014,21 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 {
    std::string path = result.path;
    const std::string extension = LowerExtension(path);
+   // Chosen with the gamepad : back to the game with what was loaded, but the menu stays after something is saved
+   if (gamepad_ui_)
+   {
+      switch (result.kind)
+      {
+      case DLG_SAVE_DISK:
+      case DLG_SAVE_TAPE:
+      case DLG_SAVE_SNA:
+      case DLG_SAVE_SCREENSHOT:
+         break;
+      default:
+         LeaveGamepadMenu();
+         break;
+      }
+   }
 
    switch (result.kind)
    {
@@ -1017,6 +1072,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
       if (format == nullptr) break;
       if (extension.empty()) path += "." + FirstExtension(format->GetFormatExt());
       emulation_->SaveDiskAs(result.drive, path.c_str(), format);
+      ReportSaved(path);
       break;
    }
 
@@ -1043,6 +1099,7 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
       }
       if (extension.empty()) path += std::string(".") + kTapeSaveFilters[index].pattern;
       emulation_->SaveTapeAs(path.c_str(), kTapeSaveFormats[index]);
+      ReportSaved(path);
       break;
    }
 
@@ -1053,7 +1110,13 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
    case DLG_SAVE_SNA:
       if (extension.empty()) path += ".sna";
-      emulation_->SaveSnapshot(path.c_str());
+      if (gamepad_ui_)
+      {
+         // The game waits behind the menu : saved now, not once it goes on
+         emulation_->SaveSnapshotNow(path.c_str());
+         ReportSaved(path);
+      }
+      else emulation_->SaveSnapshot(path.c_str());
       break;
 
    case DLG_LOAD_SNR:
@@ -1081,6 +1144,15 @@ void UserInterface::HandleDialogResult(const DialogResult& result)
 
 ///////////////////////////////////////////////////
 // Screenshots
+
+void UserInterface::ReportSaved(const std::string& path)
+{
+   if (!gamepad_ui_) return;
+   const std::filesystem::path file = std::filesystem::u8path(path);
+   std::error_code error;
+   const bool saved = std::filesystem::is_regular_file(file, error) && std::filesystem::file_size(file, error) > 0 && !error;
+   ShowMessage(saved ? TrFormat("Saved : %s", file.filename().u8string().c_str()) : TrFormat("Could not write %s", path.c_str()));
+}
 
 void UserInterface::ShowMessage(const std::string& message)
 {
@@ -1388,6 +1460,7 @@ void UserInterface::DrawTapeWindow()
       UiStyle::ToolbarSeparator();
       ImGui::SameLine();
       if (UiStyle::IconButton("##insert", Icon::Open, Tr("Insert a tape..."))) OpenDialog(DLG_INSERT_TAPE);
+      if (gamepad_ui_ && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere(-1);
       ImGui::SameLine();
       if (UiStyle::IconButton("##save", Icon::QuickSave, Tr("Save the tape as..."), inserted)) OpenDialog(DLG_SAVE_TAPE);
       ImGui::SameLine();
@@ -1418,7 +1491,7 @@ void UserInterface::DrawTapeWindow()
       {
          ImGui::TextDisabled("%s", Tr("No block"));
       }
-      else if (ImGui::BeginChild("##blocks", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
+      else if (ImGui::BeginChild("##blocks", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
       {
          // The block under the head : the last one that starts before the counter
          int current = -1;

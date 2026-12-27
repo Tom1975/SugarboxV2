@@ -69,8 +69,12 @@ set(SRCS
    DebuggerWindows.h
    PeripheralsWindow.cpp
    PeripheralsWindow.h
+   Dialogs.cpp
+   Dialogs.h
    GamepadInput.cpp
    GamepadInput.h
+   GamepadNavigation.cpp
+   GamepadNavigation.h
    KeyboardMap.cpp
    Translate_fr.inc
    Translate.h

@@ -75,6 +75,8 @@ protected:
    bool gamepad_ = false;
    // Focus on the first line of the list (gamepad)
    bool focus_list_ = false;
+   // Then on the first button of the preview
+   bool focus_preview_ = false;
 
    std::filesystem::path folder_;
    bool folder_read_ = false;

@@ -6,6 +6,7 @@
 
 #include <SDL3/SDL.h>
 
+class Dialogs;
 class Emulation;
 
 // Peripherals window : what is plugged into the connectors of the CPC (docs/PERIPHERALS.md).
@@ -21,14 +22,17 @@ class Emulation;
 class PeripheralsWindow
 {
 public:
-   void Init(SDL_Window* window, Emulation* emulation);
+   void Init(Dialogs* dialogs, Emulation* emulation);
 
    // Items of the Machine menu
    void DrawMenu();
    void Open() { open_ = true; }
+   void Close() { open_ = false; }
+   bool IsOpen() const { return open_; }
 
    // Main thread, in the ImGui frame
-   void Draw();
+   // gamepad : the window takes the screen
+   void Draw(bool gamepad = false);
    bool HasFocus() const { return has_focus_; }
 
    // Status bar : the LEDs of the devices plugged (Multiface paged in, printer output waiting)
@@ -65,7 +69,7 @@ protected:
    static void SDLCALL DialogCallback(void* userdata, const char* const* filelist, int filter);
    void HandleDialogResults();
 
-   SDL_Window* window_ = nullptr;
+   Dialogs* dialogs_ = nullptr;
    Emulation* emulation_ = nullptr;
    bool open_ = false;
    bool has_focus_ = false;
